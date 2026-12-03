@@ -1,27 +1,27 @@
-"""The chat agent: Gemini plans, calls read-only ledger tools, reads the
-results and answers. It has no tool that changes anything.
-
-    sdk: https://googleapis.github.io/python-genai/
+"""The chat agent: a model plans, calls read-only ledger tools, reads the
+results and answers. It has no tool that changes anything. The loop is the
+same for every provider; src/llm/ holds what differs between them.
 """
 
-import logging
 import os
-import random
-import threading
-import time
 from datetime import date
 
-from google import genai
-from google.genai import errors, types
-
 from . import ledger
+from .llm import claude, deepseek, gemini, openai_responses
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
 MAX_TOOL_CALLS = 8
 HISTORY_MESSAGES = 12
-MAX_RETRIES = 5
 
-logging.getLogger("google_genai.models").setLevel(logging.ERROR)
+# Provider -> (name shown, API key variable, default models, module).
+# <PROVIDER>_MODELS in .env (comma-separated) replaces a provider's list.
+PROVIDERS = {
+    "gemini": ("Gemini", "GEMINI_API_KEY", ["gemini-3.5-flash-lite", "gemini-3.8-flash"], gemini),
+    "openai": ("OpenAI", "OPENAI_API_KEY",
+               ["gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra"], openai_responses),
+    "anthropic": ("Claude", "ANTHROPIC_API_KEY",
+                  ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], claude),
+    "deepseek": ("DeepSeek", "DEEPSEEK_API_KEY", ["deepseek-flash", "deepseek-v4-pro"], deepseek),
+}
 
 SYSTEM = """You are MegaMoney, a read-only money assistant. You answer questions \
 about the user's bank accounts and transactions, which were read from their bank \
@@ -70,43 +70,18 @@ TOOLS = {
         {"start_date": DATE, "end_date": DATE}),
 }
 
-_client = None
-_client_lock = threading.Lock()
 
-
-def _generate(contents: list, config: types.GenerateContentConfig):
-    global _client
-    with _client_lock:
-        if _client is None:
-            if not os.getenv("GEMINI_API_KEY"):
-                raise RuntimeError("Set GEMINI_API_KEY in .env (see README.md).")
-            _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
-    for attempt in range(MAX_RETRIES):
-        try:
-            return _client.models.generate_content(model=model, contents=contents, config=config)
-        except errors.APIError as error:
-            # 429 is the rate limit; 5xx means the model is briefly overloaded.
-            retryable = error.code == 429 or (error.code or 0) >= 500
-            if not retryable or attempt == MAX_RETRIES - 1:
-                raise
-            time.sleep(min(30, 2 * 2 ** attempt) + random.uniform(0, 1))
-
-
-def _config(user: dict, allow_tools: bool) -> types.GenerateContentConfig:
-    declarations = [types.FunctionDeclaration(
-        name=name, description=description,
-        parameters_json_schema={"type": "object", "properties": properties})
-        for name, (_, description, properties) in TOOLS.items()]
-    mode = "AUTO" if allow_tools else "NONE"
-    return types.GenerateContentConfig(
-        system_instruction=SYSTEM.format(today=date.today().isoformat(),
-                                         institution=user["bank"]["institution"],
-                                         **ledger.coverage(user)),
-        temperature=0, tools=[types.Tool(function_declarations=declarations)],
-        tool_config=types.ToolConfig(
-            function_calling_config=types.FunctionCallingConfig(mode=mode)),
-        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
+def models() -> list[dict]:
+    """Models the user can pick: those of every provider whose key is set.
+    The first one is the default."""
+    found = []
+    for provider, (label, key, defaults, _) in PROVIDERS.items():
+        if not os.getenv(key):
+            continue
+        names = os.getenv(f"{provider.upper()}_MODELS", "")
+        for name in [n.strip() for n in names.split(",") if n.strip()] or defaults:
+            found.append({"id": f"{provider}:{name}", "name": name, "provider": label})
+    return found
 
 
 def _run(user: dict, name: str, args: dict) -> dict:
@@ -118,24 +93,25 @@ def _run(user: dict, name: str, args: dict) -> dict:
         return {"error": str(error)}
 
 
-def respond(user: dict, message: str) -> dict:
-    """Answer one chat message. Returns the reply and the tool calls made."""
-    contents = [types.Content(role="user" if m["role"] == "user" else "model",
-                              parts=[types.Part(text=m["content"])])
-                for m in user["chat"][-HISTORY_MESSAGES:]]
-    contents.append(types.Content(role="user", parts=[types.Part(text=message)]))
+def respond(user: dict, message: str, model_id: str) -> dict:
+    """Answer one chat message with the chosen model. Returns the reply and
+    the tool calls made."""
+    provider, _, model = model_id.partition(":")
+    system = SYSTEM.format(today=date.today().isoformat(),
+                           institution=user["bank"]["institution"], **ledger.coverage(user))
+    tools = [(name, description, properties)
+             for name, (_, description, properties) in TOOLS.items()]
+    chat = PROVIDERS[provider][3].Chat(model, system, tools,
+                                       user["chat"][-HISTORY_MESSAGES:], message)
     used = []
     while True:
-        response = _generate(contents, _config(user, len(used) < MAX_TOOL_CALLS))
-        calls = response.function_calls or []
+        # Past the limit the model gets no tools, so it must answer.
+        text, calls = chat.step(allow_tools=len(used) < MAX_TOOL_CALLS)
         if not calls:
-            reply = (response.text or "").strip()
-            return {"reply": reply or "I could not find an answer to that.", "tools": used}
-        contents.append(response.candidates[0].content)
+            return {"reply": text or "I could not find an answer to that.",
+                    "tools": used, "model": model}
         results = []
         for call in calls:
-            args = dict(call.args or {})
-            used.append({"tool": call.name, "args": args})
-            results.append(types.Part.from_function_response(
-                name=call.name, response=_run(user, call.name, args)))
-        contents.append(types.Content(role="user", parts=results))
+            used.append({"tool": call.name, "args": call.args})
+            results.append((call, _run(user, call.name, call.args)))
+        chat.add_results(results)

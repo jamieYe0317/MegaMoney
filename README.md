@@ -8,7 +8,8 @@ Log in, connect your bank through Plaid, then ask a read-only chat agent about y
    - `PLAID_CLIENT_ID`, plus `PLAID_SANDBOX_SECRET` and/or `PLAID_PRODUCTION_SECRET`, from
      <https://dashboard.plaid.com/developers/keys>
    - `PLAID_ENV`: `sandbox` for fake banks, `production` for real ones
-   - `GEMINI_API_KEY` from <https://aistudio.google.com/apikey>
+   - at least one model key: `GEMINI_API_KEY` (free tier, <https://aistudio.google.com/apikey>),
+     `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `DEEPSEEK_API_KEY`
 2. Start it:
 
    ```bash

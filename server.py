@@ -45,6 +45,7 @@ class PublicToken(BaseModel):
 
 class Message(BaseModel):
     message: str
+    model: str = ""
 
 
 # ---- Login -----------------------------------------------------------------
@@ -111,7 +112,7 @@ def me(username: str = Depends(current_user)) -> dict:
         "institution": user["bank"]["institution"], "linked_at": user["bank"]["linked_at"],
         "accounts": ledger.list_accounts(user)["accounts"], **ledger.coverage(user)}
     return {"username": username, "bank": bank, "plaid_env": plaid.env(),
-            "plaid_ready": plaid.configured()}
+            "plaid_ready": plaid.configured(), "models": agent.models()}
 
 
 # ---- Bank binding ------------------------------------------------------------
@@ -195,18 +196,25 @@ def chat(body: Message, username: str = Depends(current_user)) -> dict:
     message = body.message.strip()
     if not message:
         raise HTTPException(400, "Type a question.")
+    models = [m["id"] for m in agent.models()]
+    if not models:
+        raise HTTPException(503, "No model API key is set in .env (see README.md).")
+    model = body.model or models[0]
+    if model not in models:
+        raise HTTPException(400, "That model is not available.")
     with chat_locks[username]:
         user = store.read()["users"][username]
         if not user["bank"]:
             raise HTTPException(409, "Connect a bank first.")
         try:
-            result = agent.respond(user, message)
+            result = agent.respond(user, message, model)
         except Exception as error:   # model unreachable, rate limit, missing key
             raise HTTPException(502, f"The model call failed: {error}")
         with store.edit() as db:
             db["users"][username]["chat"] += [
                 {"role": "user", "content": message},
-                {"role": "assistant", "content": result["reply"], "tools": result["tools"]}]
+                {"role": "assistant", "content": result["reply"], "tools": result["tools"],
+                 "model": result["model"]}]
     return result
 
 

@@ -23,34 +23,21 @@
   .link { background: none; border: 0; color: #5d5d5d; text-decoration: underline; padding: 0; }
   .signed { position: fixed; top: 14px; right: 18px; font-size: 14px; color: #5d5d5d; }
 
-  /* Chat screen: sidebar and conversation */
-  #chat { height: 100%; display: flex; }
-  aside { width: 260px; flex: none; background: #f9f9f9; padding: 14px; display: flex;
-          flex-direction: column; gap: 12px; font-size: 14px; overflow-y: auto; }
-  .brand { font-size: 17px; font-weight: 600; padding: 6px 8px; }
-  .label { font-size: 12px; color: #8f8f8f; padding: 0 8px; }
-  #bank-name { font-weight: 600; padding: 0 8px; }
-  #accounts { list-style: none; margin: 0; padding: 0; }
-  #accounts li { padding: 8px; border-radius: 10px; display: flex; justify-content: space-between; gap: 8px; }
-  #accounts li:hover { background: #ececec; }
-  #accounts small { display: block; color: #8f8f8f; }
-  #coverage { color: #8f8f8f; font-size: 12px; padding: 0 8px; }
-  aside .row { display: flex; gap: 8px; }
-  aside .row button { flex: 1; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 7px; font-size: 13px; }
-  aside .row button:hover { background: #ececec; }
+  /* Chat screen: top bar and conversation */
+  #chat { height: 100%; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; font-size: 14px; color: #5d5d5d; }
+  .brand { font-size: 17px; font-weight: 600; color: #0d0d0d; }
   .spacer { flex: 1; }
-  .user { display: flex; justify-content: space-between; align-items: center; padding: 8px;
-          border-top: 1px solid #e3e3e3; }
 
-  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #log { flex: 1; overflow-y: auto; padding: 24px 16px 8px; }
   .col { max-width: 768px; margin: 0 auto; width: 100%; }
   .msg { margin: 0 0 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { margin-left: auto; width: fit-content; max-width: 70%; background: #f4f4f4;
               border-radius: 18px; padding: 10px 16px; }
-  .tools { margin-top: 8px; font-size: 12px; color: #8f8f8f; white-space: normal; }
-  .tools summary { cursor: pointer; width: fit-content; }
-  .tools code { display: block; margin-top: 4px; font-size: 12px; }
+  .meta { margin-top: 8px; font-size: 12px; color: #8f8f8f; white-space: normal; }
+  .meta summary { cursor: pointer; width: fit-content; }
+  .meta code { display: block; margin-top: 4px; font-size: 12px; }
   .dots::after { content: "●"; animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: .2; } }
 
@@ -68,6 +55,9 @@
          padding: 8px 8px 8px 20px; box-shadow: 0 4px 14px rgba(0,0,0,.06); background: #fff; }
   #question { flex: 1; border: 0; outline: 0; resize: none; font: inherit; padding: 8px 0; max-height: 200px;
               background: transparent; }
+  #model { flex: none; max-width: 190px; height: 38px; border: 0; outline: 0; background: transparent;
+           font: inherit; font-size: 13px; color: #5d5d5d; cursor: pointer; border-radius: 999px; padding: 0 6px; }
+  #model:hover { background: #f4f4f4; }
   #send { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 0; background: #0d0d0d;
           color: #fff; font-size: 18px; line-height: 1; }
   .fine { text-align: center; font-size: 12px; color: #8f8f8f; margin: 8px 0 0; }
@@ -78,7 +68,6 @@
   #error:empty { display: none; }
   #error.info { background: #f4f4f4; color: #0d0d0d; border-color: #e3e3e3; }
 
-  @media (max-width: 720px) { aside { display: none; } }
 </style>
 
 <div id="error"></div>
@@ -105,16 +94,15 @@
 </div>
 
 <div id="chat" hidden>
-  <aside>
-    <div class="brand">MegaMoney</div>
-    <div class="label">Connected bank</div>
-    <div id="bank-name"></div>
-    <ul id="accounts"></ul>
-    <div id="coverage"></div>
-    <div class="row"><button id="sync">Sync now</button><button id="disconnect">Disconnect</button></div>
-    <div class="spacer"></div>
-    <div class="user"><span class="who"></span><button class="link logout">Log out</button></div>
-  </aside>
+  <header>
+    <span class="brand">MegaMoney</span>
+    <span id="bank-name"></span>
+    <span class="spacer"></span>
+    <button id="sync" class="link">Sync now</button>
+    <button id="disconnect" class="link">Disconnect bank</button>
+    <span class="who"></span>
+    <button class="link logout">Log out</button>
+  </header>
   <main>
     <div id="log" hidden><div class="col" id="messages"></div></div>
     <div id="empty">
@@ -129,6 +117,7 @@
     <div class="composer-wrap"><div class="col">
       <form id="ask">
         <textarea id="question" rows="1" placeholder="Ask about your money" required></textarea>
+        <select id="model" aria-label="Model"></select>
         <button type="submit" id="send" aria-label="Send">↑</button>
       </form>
       <p class="fine">Read-only. MegaMoney cannot move money, and its answers can be wrong: check the charges it cites.</p>
@@ -164,30 +153,32 @@ async function run(button, action) {
 }
 
 // ---- Chat ----
-function addMessage(role, text, tools) {
+function addMessage(role, text, tools, model) {
   $('log').hidden = false; $('empty').hidden = true;
   document.querySelector('main').classList.remove('fresh');
   const message = document.createElement('div');
   message.className = `msg ${role}`;
-  fillMessage(message, text, tools);
+  fillMessage(message, text, tools, model);
   $('messages').appendChild(message);
   $('log').scrollTop = $('log').scrollHeight;
   return message;
 }
 
-function fillMessage(message, text, tools) {
+// The reply, then a gray line naming the model and the lookups it made.
+function fillMessage(message, text, tools, model) {
   message.classList.remove('dots');
   message.textContent = text;
-  if (tools && tools.length) {
-    const details = document.createElement('details');
-    details.className = 'tools';
-    details.appendChild(document.createElement('summary')).textContent =
-      `Read from your bank data (${tools.length} ${tools.length === 1 ? 'lookup' : 'lookups'})`;
-    for (const t of tools)
-      details.appendChild(document.createElement('code')).textContent =
-        `${t.tool}(${Object.entries(t.args).map(([k, v]) => `${k}=${v}`).join(', ')})`;
-    message.appendChild(details);
-  }
+  const lookups = tools || [];
+  if (!model && !lookups.length) return;
+  const count = lookups.length && `${lookups.length} ${lookups.length === 1 ? 'lookup' : 'lookups'} in your bank data`;
+  const label = [model, count].filter(Boolean).join(' · ');
+  const meta = message.appendChild(document.createElement(lookups.length ? 'details' : 'div'));
+  meta.className = 'meta';
+  if (!lookups.length) { meta.textContent = label; return; }
+  meta.appendChild(document.createElement('summary')).textContent = label;
+  for (const t of lookups)
+    meta.appendChild(document.createElement('code')).textContent =
+      `${t.tool}(${Object.entries(t.args).map(([k, v]) => `${k}=${v}`).join(', ')})`;
 }
 
 function ask(text) {
@@ -199,12 +190,28 @@ function ask(text) {
   reply.classList.add('dots');
   run($('send'), async () => {
     try {
-      const result = await api('/api/chat', {message});
-      fillMessage(reply, result.reply, result.tools);
+      const result = await api('/api/chat', {message, model: $('model').value});
+      fillMessage(reply, result.reply, result.tools, result.model);
     } catch (error) { reply.remove(); throw error; }
     $('log').scrollTop = $('log').scrollHeight;
   });
 }
+
+// The picker lists every model whose provider has a key, grouped by provider.
+function showModels(models) {
+  $('model').innerHTML = '';
+  for (const m of models) {
+    let group = [...$('model').children].find(g => g.label === m.provider);
+    if (!group) { group = $('model').appendChild(document.createElement('optgroup')); group.label = m.provider; }
+    const option = group.appendChild(document.createElement('option'));
+    option.value = m.id; option.textContent = m.name;
+  }
+  const saved = localStorage.getItem('megamoney-model');
+  if (models.some(m => m.id === saved)) $('model').value = saved;
+  $('model').hidden = models.length < 2;
+  if (!models.length) notice('No model API key is set in .env.');
+}
+$('model').onchange = () => localStorage.setItem('megamoney-model', $('model').value);
 
 $('ask').onsubmit = event => { event.preventDefault(); ask($('question').value); };
 $('question').onkeydown = event => {
@@ -219,19 +226,8 @@ for (const chip of all('.chips button')) chip.onclick = () => ask(chip.textConte
 // ---- Bank ----
 function showBank(bank) {
   $('bank-name').textContent = bank.institution;
-  $('accounts').innerHTML = '';
-  for (const a of bank.accounts) {
-    const item = $('accounts').appendChild(document.createElement('li'));
-    const name = item.appendChild(document.createElement('span'));
-    name.textContent = a.name;
-    name.appendChild(document.createElement('small')).textContent =
-      [a.subtype || a.type, a.last4 && `••${a.last4}`].filter(Boolean).join(' ');
-    item.appendChild(document.createElement('span')).textContent = a.balance == null ? '' :
-      a.balance.toLocaleString('en-US', {style: 'currency', currency: a.currency || 'USD'});
-  }
-  $('coverage').textContent = bank.transactions
-    ? `${bank.transactions} transactions, ${bank.first_date} to ${bank.last_date}`
-    : 'No transactions yet. Your bank may still be sending them; press Sync now in a minute.';
+  if (!bank.transactions)
+    notice('No transactions yet. Your bank may still be sending them; press Sync now in a minute.', true);
 }
 
 async function refresh() {
@@ -248,9 +244,10 @@ async function refresh() {
   if (!me.plaid_ready && !me.bank) notice('Plaid keys are missing: fill in .env (see README.md).');
   if (!me.bank) return;
   showBank(me.bank);
+  showModels(me.models);
   $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
   document.querySelector('main').classList.add('fresh');
-  for (const m of await api('/api/chat')) addMessage(m.role, m.content, m.tools);
+  for (const m of await api('/api/chat')) addMessage(m.role, m.content, m.tools, m.model);
   $('question').focus();
 }
 
@@ -267,7 +264,11 @@ $('connect').onclick = () => run($('connect'), async () => {
     onExit: error => { if (error) notice(error.display_message || error.error_message || 'Plaid closed with an error.'); },
   }).open();
 });
-$('sync').onclick = () => run($('sync'), async () => showBank((await api('/api/plaid/sync', {})).bank));
+$('sync').onclick = () => run($('sync'), async () => {
+  const {bank} = await api('/api/plaid/sync', {});
+  showBank(bank);
+  if (bank.transactions) notice(`Up to date: ${bank.transactions} transactions, ${bank.first_date} to ${bank.last_date}.`, true);
+});
 $('disconnect').onclick = () => {
   if (confirm('Disconnect the bank and delete its data and this chat?'))
     run($('disconnect'), async () => { await api('/api/plaid/disconnect', {}); await refresh(); });
