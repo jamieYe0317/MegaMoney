@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MegaMoney</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #0d0d0d; background: #fff; }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  [hidden] { display: none !important; }
+
+  /* Login and connect screens: one centered column */
+  .center { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+            justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+  .center h1 { font-size: 30px; font-weight: 600; margin: 0; }
+  .center p { margin: 0; color: #5d5d5d; max-width: 420px; }
+  .center form { display: flex; flex-direction: column; gap: 10px; width: 320px; }
+  .center input { font: inherit; padding: 12px 14px; border: 1px solid #d9d9d9; border-radius: 12px; }
+  .primary { background: #0d0d0d; color: #fff; border: 0; border-radius: 999px; padding: 12px 22px; font-weight: 500; }
+  .secondary { background: #fff; color: #0d0d0d; border: 1px solid #d9d9d9; border-radius: 999px; padding: 12px 22px; }
+  .link { background: none; border: 0; color: #5d5d5d; text-decoration: underline; padding: 0; }
+  .signed { position: fixed; top: 14px; right: 18px; font-size: 14px; color: #5d5d5d; }
+
+  /* Chat screen: sidebar and conversation */
+  #chat { height: 100%; display: flex; }
+  aside { width: 260px; flex: none; background: #f9f9f9; padding: 14px; display: flex;
+          flex-direction: column; gap: 12px; font-size: 14px; overflow-y: auto; }
+  .brand { font-size: 17px; font-weight: 600; padding: 6px 8px; }
+  .label { font-size: 12px; color: #8f8f8f; padding: 0 8px; }
+  #bank-name { font-weight: 600; padding: 0 8px; }
+  #accounts { list-style: none; margin: 0; padding: 0; }
+  #accounts li { padding: 8px; border-radius: 10px; display: flex; justify-content: space-between; gap: 8px; }
+  #accounts li:hover { background: #ececec; }
+  #accounts small { display: block; color: #8f8f8f; }
+  #coverage { color: #8f8f8f; font-size: 12px; padding: 0 8px; }
+  aside .row { display: flex; gap: 8px; }
+  aside .row button { flex: 1; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 7px; font-size: 13px; }
+  aside .row button:hover { background: #ececec; }
+  .spacer { flex: 1; }
+  .user { display: flex; justify-content: space-between; align-items: center; padding: 8px;
+          border-top: 1px solid #e3e3e3; }
+
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #log { flex: 1; overflow-y: auto; padding: 24px 16px 8px; }
+  .col { max-width: 768px; margin: 0 auto; width: 100%; }
+  .msg { margin: 0 0 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user { margin-left: auto; width: fit-content; max-width: 70%; background: #f4f4f4;
+              border-radius: 18px; padding: 10px 16px; }
+  .tools { margin-top: 8px; font-size: 12px; color: #8f8f8f; white-space: normal; }
+  .tools summary { cursor: pointer; width: fit-content; }
+  .tools code { display: block; margin-top: 4px; font-size: 12px; }
+  .dots::after { content: "●"; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .2; } }
+
+  #empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+           gap: 18px; padding: 16px; }
+  #empty h2 { font-size: 28px; font-weight: 500; margin: 0; text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 768px; }
+  .chips button { background: #fff; border: 1px solid #e3e3e3; border-radius: 999px; padding: 8px 14px;
+                  font-size: 14px; color: #5d5d5d; }
+  .chips button:hover { background: #f4f4f4; }
+
+  .composer-wrap { padding: 8px 16px 10px; }
+  main.fresh .composer-wrap { flex: 1; }
+  #ask { display: flex; align-items: flex-end; gap: 8px; border: 1px solid #e3e3e3; border-radius: 28px;
+         padding: 8px 8px 8px 20px; box-shadow: 0 4px 14px rgba(0,0,0,.06); background: #fff; }
+  #question { flex: 1; border: 0; outline: 0; resize: none; font: inherit; padding: 8px 0; max-height: 200px;
+              background: transparent; }
+  #send { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 0; background: #0d0d0d;
+          color: #fff; font-size: 18px; line-height: 1; }
+  .fine { text-align: center; font-size: 12px; color: #8f8f8f; margin: 8px 0 0; }
+
+  #error { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
+           background: #fdecea; color: #b00020; border: 1px solid #f5c2c0; border-radius: 12px;
+           padding: 10px 16px; font-size: 14px; max-width: 90%; }
+  #error:empty { display: none; }
+  #error.info { background: #f4f4f4; color: #0d0d0d; border-color: #e3e3e3; }
+
+  @media (max-width: 720px) { aside { display: none; } }
+</style>
+
+<div id="error"></div>
+
+<div id="auth" class="center" hidden>
+  <h1>MegaMoney</h1>
+  <p>Log in to ask about your money.</p>
+  <form id="auth-form">
+    <input id="username" placeholder="Username" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button type="submit" id="login" class="primary">Log in</button>
+    <button type="button" id="register" class="secondary">Create account</button>
+  </form>
+</div>
+
+<div id="bind" class="center" hidden>
+  <div class="signed"><span class="who"></span> · <button class="link logout">Log out</button></div>
+  <h1>Connect to your bank</h1>
+  <p>You sign in on your bank's own page through Plaid. MegaMoney never sees your
+     password, and it can only read: it cannot move money.</p>
+  <p id="sandbox-hint" hidden>Sandbox mode: pick any bank and sign in with
+     <code>user_good</code> / <code>pass_good</code>.</p>
+  <button id="connect" class="primary">Connect to bank</button>
+</div>
+
+<div id="chat" hidden>
+  <aside>
+    <div class="brand">MegaMoney</div>
+    <div class="label">Connected bank</div>
+    <div id="bank-name"></div>
+    <ul id="accounts"></ul>
+    <div id="coverage"></div>
+    <div class="row"><button id="sync">Sync now</button><button id="disconnect">Disconnect</button></div>
+    <div class="spacer"></div>
+    <div class="user"><span class="who"></span><button class="link logout">Log out</button></div>
+  </aside>
+  <main>
+    <div id="log" hidden><div class="col" id="messages"></div></div>
+    <div id="empty">
+      <h2>What do you want to know about your money?</h2>
+      <div class="chips">
+        <button>What am I paying for every month?</button>
+        <button>How much did I spend last month, by category?</button>
+        <button>Is there any money I could get back?</button>
+        <button>What were my five biggest charges this year?</button>
+      </div>
+    </div>
+    <div class="composer-wrap"><div class="col">
+      <form id="ask">
+        <textarea id="question" rows="1" placeholder="Ask about your money" required></textarea>
+        <button type="submit" id="send" aria-label="Send">↑</button>
+      </form>
+      <p class="fine">Read-only. MegaMoney cannot move money, and its answers can be wrong: check the charges it cites.</p>
+    </div></div>
+  </main>
+</div>
+
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const all = selector => document.querySelectorAll(selector);
+
+async function api(path, body) {
+  const response = await fetch(path, body === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(data.detail || response.statusText), {status: response.status});
+  return data;
+}
+
+function notice(text, info) {
+  $('error').textContent = text;
+  $('error').className = info ? 'info' : '';
+}
+
+// Run an action; show its error, and disable the button while it runs.
+async function run(button, action) {
+  notice('');
+  if (button) button.disabled = true;
+  try { await action(); }
+  catch (error) { notice(error.message); }
+  finally { if (button) button.disabled = false; }
+}
+
+// ---- Chat ----
+function addMessage(role, text, tools) {
+  $('log').hidden = false; $('empty').hidden = true;
+  document.querySelector('main').classList.remove('fresh');
+  const message = document.createElement('div');
+  message.className = `msg ${role}`;
+  fillMessage(message, text, tools);
+  $('messages').appendChild(message);
+  $('log').scrollTop = $('log').scrollHeight;
+  return message;
+}
+
+function fillMessage(message, text, tools) {
+  message.classList.remove('dots');
+  message.textContent = text;
+  if (tools && tools.length) {
+    const details = document.createElement('details');
+    details.className = 'tools';
+    details.appendChild(document.createElement('summary')).textContent =
+      `Read from your bank data (${tools.length} ${tools.length === 1 ? 'lookup' : 'lookups'})`;
+    for (const t of tools)
+      details.appendChild(document.createElement('code')).textContent =
+        `${t.tool}(${Object.entries(t.args).map(([k, v]) => `${k}=${v}`).join(', ')})`;
+    message.appendChild(details);
+  }
+}
+
+function ask(text) {
+  const message = text.trim();
+  if (!message || $('send').disabled) return;
+  $('question').value = ''; $('question').style.height = 'auto';
+  addMessage('user', message);
+  const reply = addMessage('assistant', '');
+  reply.classList.add('dots');
+  run($('send'), async () => {
+    try {
+      const result = await api('/api/chat', {message});
+      fillMessage(reply, result.reply, result.tools);
+    } catch (error) { reply.remove(); throw error; }
+    $('log').scrollTop = $('log').scrollHeight;
+  });
+}
+
+$('ask').onsubmit = event => { event.preventDefault(); ask($('question').value); };
+$('question').onkeydown = event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); ask($('question').value); }
+};
+$('question').oninput = () => {
+  $('question').style.height = 'auto';
+  $('question').style.height = $('question').scrollHeight + 'px';
+};
+for (const chip of all('.chips button')) chip.onclick = () => ask(chip.textContent);
+
+// ---- Bank ----
+function showBank(bank) {
+  $('bank-name').textContent = bank.institution;
+  $('accounts').innerHTML = '';
+  for (const a of bank.accounts) {
+    const item = $('accounts').appendChild(document.createElement('li'));
+    const name = item.appendChild(document.createElement('span'));
+    name.textContent = a.name;
+    name.appendChild(document.createElement('small')).textContent =
+      [a.subtype || a.type, a.last4 && `••${a.last4}`].filter(Boolean).join(' ');
+    item.appendChild(document.createElement('span')).textContent = a.balance == null ? '' :
+      a.balance.toLocaleString('en-US', {style: 'currency', currency: a.currency || 'USD'});
+  }
+  $('coverage').textContent = bank.transactions
+    ? `${bank.transactions} transactions, ${bank.first_date} to ${bank.last_date}`
+    : 'No transactions yet. Your bank may still be sending them; press Sync now in a minute.';
+}
+
+async function refresh() {
+  let me;
+  try { me = await api('/api/me'); }
+  catch (error) {
+    if (error.status !== 401) notice(error.message);
+    $('auth').hidden = false; $('bind').hidden = true; $('chat').hidden = true;
+    return;
+  }
+  $('auth').hidden = true; $('bind').hidden = !!me.bank; $('chat').hidden = !me.bank;
+  for (const who of all('.who')) who.textContent = me.username;
+  $('sandbox-hint').hidden = me.plaid_env !== 'sandbox';
+  if (!me.plaid_ready && !me.bank) notice('Plaid keys are missing: fill in .env (see README.md).');
+  if (!me.bank) return;
+  showBank(me.bank);
+  $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
+  document.querySelector('main').classList.add('fresh');
+  for (const m of await api('/api/chat')) addMessage(m.role, m.content, m.tools);
+  $('question').focus();
+}
+
+$('connect').onclick = () => run($('connect'), async () => {
+  const {link_token} = await api('/api/plaid/link_token', {});
+  Plaid.create({
+    token: link_token,
+    onSuccess: public_token => run($('connect'), async () => {
+      notice('Reading your transactions. This can take up to a minute…', true);
+      await api('/api/plaid/exchange', {public_token});
+      notice('');
+      await refresh();
+    }),
+    onExit: error => { if (error) notice(error.display_message || error.error_message || 'Plaid closed with an error.'); },
+  }).open();
+});
+$('sync').onclick = () => run($('sync'), async () => showBank((await api('/api/plaid/sync', {})).bank));
+$('disconnect').onclick = () => {
+  if (confirm('Disconnect the bank and delete its data and this chat?'))
+    run($('disconnect'), async () => { await api('/api/plaid/disconnect', {}); await refresh(); });
+};
+
+// ---- Login ----
+const credentials = () => ({username: $('username').value, password: $('password').value});
+$('auth-form').onsubmit = event => { event.preventDefault();
+  run($('login'), async () => { await api('/api/login', credentials()); await refresh(); }); };
+$('register').onclick = () => run($('register'), async () => {
+  await api('/api/register', credentials()); await refresh(); });
+for (const button of all('.logout'))
+  button.onclick = () => run(button, async () => { await api('/api/logout', {}); $('password').value = ''; await refresh(); });
+
+refresh();
+</script>
+</html>

@@ -1,0 +1,215 @@
+"""MegaMoney backend: login, bank binding through Plaid, and the chat agent,
+with the single web page served from the same port.
+
+    uvicorn server:app --port 8000
+"""
+
+import hashlib
+import os
+import re
+import secrets
+import threading
+import uuid
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+# Read .env before the modules below read their settings, so the app starts
+# the same way from a shell or from Docker (which passes the same file).
+if (ROOT / ".env").exists():
+    for line in (ROOT / ".env").read_text().splitlines():
+        name, found, value = line.partition("=")
+        if found and not name.strip().startswith("#"):
+            os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
+
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from src import agent, ledger, plaid, store
+
+app = FastAPI(title="MegaMoney")
+# One chat turn at a time per user, so two quick sends cannot interleave.
+chat_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+
+
+class Credentials(BaseModel):
+    username: str
+    password: str
+
+
+class PublicToken(BaseModel):
+    public_token: str
+
+
+class Message(BaseModel):
+    message: str
+
+
+# ---- Login -----------------------------------------------------------------
+
+def hash_password(password: str, salt: str) -> str:
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1).hex()
+
+
+def start_session(response: Response, username: str) -> dict:
+    token = secrets.token_urlsafe(32)
+    with store.edit() as db:
+        db["sessions"][token] = username
+    response.set_cookie("session", token, httponly=True, samesite="lax", max_age=30 * 86400)
+    return {"username": username}
+
+
+def current_user(session: str | None = Cookie(default=None)) -> str:
+    username = store.read()["sessions"].get(session or "")
+    if not username:
+        raise HTTPException(401, "Log in first.")
+    return username
+
+
+@app.post("/api/register")
+def register(body: Credentials, response: Response) -> dict:
+    username = body.username.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_.-]{3,30}", username):
+        raise HTTPException(400, "Username: 3 to 30 letters, digits, or . _ -")
+    if len(body.password) < 6:
+        raise HTTPException(400, "Password: at least 6 characters.")
+    salt = secrets.token_hex(16)
+    with store.edit() as db:
+        if username in db["users"]:
+            raise HTTPException(409, "That username is taken.")
+        db["users"][username] = {
+            "id": uuid.uuid4().hex, "salt": salt,
+            "password_hash": hash_password(body.password, salt),
+            "bank": None, "accounts": [], "transactions": {}, "chat": []}
+    return start_session(response, username)
+
+
+@app.post("/api/login")
+def login(body: Credentials, response: Response) -> dict:
+    username = body.username.strip().lower()
+    user = store.read()["users"].get(username)
+    if not user or not secrets.compare_digest(
+            hash_password(body.password, user["salt"]), user["password_hash"]):
+        raise HTTPException(401, "Wrong username or password.")
+    return start_session(response, username)
+
+
+@app.post("/api/logout")
+def logout(response: Response, session: str | None = Cookie(default=None)) -> dict:
+    with store.edit() as db:
+        db["sessions"].pop(session or "", None)
+    response.delete_cookie("session")
+    return {}
+
+
+@app.get("/api/me")
+def me(username: str = Depends(current_user)) -> dict:
+    user = store.read()["users"][username]
+    bank = user["bank"] and {
+        "institution": user["bank"]["institution"], "linked_at": user["bank"]["linked_at"],
+        "accounts": ledger.list_accounts(user)["accounts"], **ledger.coverage(user)}
+    return {"username": username, "bank": bank, "plaid_env": plaid.env(),
+            "plaid_ready": plaid.configured()}
+
+
+# ---- Bank binding ------------------------------------------------------------
+# The access token stays in the database: it is never sent to the browser or
+# to the model.
+
+def save_sync(username: str, changes: dict) -> None:
+    access_token = store.read()["users"][username]["bank"]["access_token"]
+    bank = plaid.accounts(access_token)
+    with store.edit() as db:
+        user = db["users"][username]
+        for t in changes["added"] + changes["modified"]:
+            user["transactions"][t["transaction_id"]] = ledger.trim(t)
+        for t in changes["removed"]:
+            user["transactions"].pop(t["transaction_id"], None)
+        user["accounts"] = [ledger.trim_account(a) for a in bank["accounts"]]
+        user["bank"]["cursor"] = changes["cursor"]
+        user["bank"]["institution"] = bank["institution"] or "Your bank"
+
+
+@app.post("/api/plaid/link_token")
+def link_token(username: str = Depends(current_user)) -> dict:
+    try:
+        return {"link_token": plaid.link_token(store.read()["users"][username]["id"])}
+    except plaid.PlaidError as error:
+        raise HTTPException(502, str(error))
+
+
+@app.post("/api/plaid/exchange")
+def exchange(body: PublicToken, username: str = Depends(current_user)) -> dict:
+    """Called once Plaid Link succeeds: store the binding and pull history."""
+    if store.read()["users"][username]["bank"]:
+        raise HTTPException(409, "A bank is already connected.")
+    try:
+        item = plaid.exchange(body.public_token)
+        with store.edit() as db:
+            db["users"][username]["bank"] = {
+                **item, "institution": "Your bank", "cursor": None,
+                "linked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        save_sync(username, plaid.first_sync(item["access_token"]))
+    except plaid.PlaidError as error:
+        raise HTTPException(502, str(error))
+    return me(username)
+
+
+@app.post("/api/plaid/sync")
+def sync(username: str = Depends(current_user)) -> dict:
+    bank = store.read()["users"][username]["bank"]
+    if not bank:
+        raise HTTPException(409, "Connect a bank first.")
+    try:
+        save_sync(username, plaid.sync(bank["access_token"], bank["cursor"]))
+    except plaid.PlaidError as error:
+        raise HTTPException(502, str(error))
+    return me(username)
+
+
+@app.post("/api/plaid/disconnect")
+def disconnect(username: str = Depends(current_user)) -> dict:
+    """Give up bank access and delete everything read from it."""
+    bank = store.read()["users"][username]["bank"]
+    if bank:
+        try:
+            plaid.remove(bank["access_token"])
+        except plaid.PlaidError:
+            pass   # e.g. the user already revoked access at the bank
+    with store.edit() as db:
+        db["users"][username].update(bank=None, accounts=[], transactions={}, chat=[])
+    return me(username)
+
+
+# ---- Chat ------------------------------------------------------------------
+
+@app.get("/api/chat")
+def history(username: str = Depends(current_user)) -> list[dict]:
+    return store.read()["users"][username]["chat"]
+
+
+@app.post("/api/chat")
+def chat(body: Message, username: str = Depends(current_user)) -> dict:
+    message = body.message.strip()
+    if not message:
+        raise HTTPException(400, "Type a question.")
+    with chat_locks[username]:
+        user = store.read()["users"][username]
+        if not user["bank"]:
+            raise HTTPException(409, "Connect a bank first.")
+        try:
+            result = agent.respond(user, message)
+        except Exception as error:   # model unreachable, rate limit, missing key
+            raise HTTPException(502, f"The model call failed: {error}")
+        with store.edit() as db:
+            db["users"][username]["chat"] += [
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": result["reply"], "tools": result["tools"]}]
+    return result
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(ROOT / "static" / "index.html")

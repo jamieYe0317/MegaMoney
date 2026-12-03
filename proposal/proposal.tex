@@ -1,0 +1,332 @@
+\documentclass[10pt,letterpaper,twocolumn]{article}
+\usepackage[margin=0.65in,columnsep=0.25in]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular,
+  BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic,
+  Ligatures=TeX]
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+\definecolor{linkblue}{HTML}{1F4E9E}
+\usepackage[colorlinks,urlcolor=linkblue,linkcolor=black]{hyperref}
+
+% ---- Edit the team here -----------------------------------------------------
+\newcommand{\team}{Wenyu Wang (ww2780) \sep{} Diem Linh Dang (dd3212) \sep{}
+  Jamie Ye (cy2833) \sep{} Sky Mingyang Sun (ms6124)}
+% -----------------------------------------------------------------------------
+
+\linespread{0.95}
+\raggedbottom
+\setlength{\textfloatsep}{7pt plus 2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt plus 1pt}
+\setlist{nosep, leftmargin=1.1em, itemsep=0.5pt}
+\setcounter{secnumdepth}{1}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{5pt plus 2pt}{1pt}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{3.5pt plus 1pt}{0.5pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\sep}{\,\textperiodcentered\,}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\pagestyle{empty}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+  {\LARGE\bfseries MegaMoney: A Read-Only Money Agent for Your Bank Account}\\[5pt]
+  {\small \team}\\[1pt]
+  {\small COMS 4995-15 Final Project Proposal \sep{} revised December 2, 2026}
+\end{center}
+\vspace{1pt}
+\textbf{MegaMoney lets a student connect their bank account once and then ask a
+chat agent where their money goes.} It reads accounts and transactions through
+the Plaid API, answers questions with numbers computed in code, and points out
+money that may be recoverable: bank fees, charges that look doubled, and
+subscriptions whose price went up. It is read-only: it cannot move money or
+change anything at the bank.
+\vspace{6pt}
+}]
+\thispagestyle{empty}
+
+% =============================================================================
+\section{Problem, motivation and scope}
+
+Money leaks out of bank accounts in amounts nobody tracks: subscriptions renew,
+prices creep up, fees post, and a promised refund never arrives. In a 2022 C+R
+Research survey, consumers spent \$133 a month more on subscriptions than they
+estimated, and 42\% had forgotten a subscription they were still paying for
+(\href{https://www.cnbc.com/2022/09/06/consumers-underestimate-monthly-subscription-costs-by-at-least-100.html}{CNBC}).
+
+The bank statement records every one of these charges, but a banking app shows
+it as a list to scroll, not as answers. Finding out ``what do I pay for every
+month?'' means reading a year of rows.
+
+\textbf{Intended user:} college students and young adults with one main bank
+(we start with Bank of America) who want answers about their spending without
+a spreadsheet and without entering anything by hand.
+
+\subsection{What the agent does}
+\begin{enumerate}
+  \item \textbf{Logs the user in.} Each user has an account with a password;
+    everything the app stores belongs to one account.
+  \item \textbf{Binds a bank once.} The user presses \emph{Connect bank},
+    picks their bank in Plaid's window and signs in on the bank's own page.
+    The binding is remembered per account, so the next login goes straight to
+    chat.
+  \item \textbf{Keeps a ledger.} It pulls 12 months of transactions and the
+    current balances, stores them locally, and fetches changes on
+    \emph{Sync now}.
+  \item \textbf{Answers questions in chat.} ``What am I paying for every
+    month?'', ``Did Zara ever refund me?'' or ``How much did I spend on food
+    in November?'' get answers that name the date, merchant and amount of each
+    charge, and list the tool calls the answer was read from.
+  \item \textbf{Finds money to recover:} bank fees, possible duplicate
+    charges, recurring charges whose price went up, and subscriptions the user
+    may have forgotten.
+\end{enumerate}
+
+\textbf{Bank data says where money went, not what was bought.} A charge has a
+merchant, an amount and a date, with no items, receipts or return windows, so
+the agent reports leads for the user to check and never claims more.
+
+\textbf{Out of scope:} moving money, paying, cancelling or disputing anything;
+investment advice; item-level detail; cash; and accounts at banks the user has
+not connected. Alerts without being asked and a weekly report are stretch
+goals. This revision replaces the Gmail data source of our November 16
+proposal with the Plaid API.
+
+% =============================================================================
+\section{Agent design}
+
+\subsection{Data collection and parsing}
+\begin{itemize}
+  \item \textbf{Plaid Link.} Our server asks Plaid for a link token limited to
+    the read-only Transactions product. The browser opens Plaid Link with it;
+    the user signs in at the bank, and Link returns a one-time public token
+    that our server exchanges for an access token. The bank password never
+    reaches our app.
+  \item \textbf{Sync.} \code{/transactions/sync} returns added, changed and
+    removed transactions since a saved cursor, so each sync fetches only what
+    is new. Right after binding, the server polls until the history is ready.
+    \code{/accounts/get} supplies account names and balances.
+  \item \textbf{Cleaning.} We keep the date, merchant, amount, direction,
+    Plaid's spending category, account and pending flag. The merchant is
+    Plaid's cleaned name, with the raw statement text as the fallback.
+  \item \textbf{Environments.} Development uses Plaid's Sandbox, which has
+    fake banks and fake transactions. Real banks, including
+    \href{https://plaid.com/institutions/bank-of-america/}{Bank of America},
+    use Plaid's free
+    \href{https://plaid.com/docs/account/billing/}{Trial plan}, capped at 10
+    bank connections, which covers the team.
+\end{itemize}
+
+\subsection{Memory store and retrieval}
+\begin{itemize}
+  \item \textbf{Ledger:} one local JSON file holding, per user, the password
+    hash, the bank binding (access token and sync cursor), accounts,
+    transactions and chat history, plus the login sessions.
+  \item \textbf{Retrieval:} the agent never reads the file itself. It reaches
+    the ledger only through tools that filter by date, merchant, category,
+    direction and amount.
+  \item \textbf{Chat memory:} the last 12 messages go to the model, so
+    follow-up questions (``and the month before?'') work.
+\end{itemize}
+
+\subsection{Tools}
+Five read-only tools do the searching and arithmetic the model cannot do
+reliably on its own:
+
+{\footnotesize\renewcommand{\arraystretch}{0.95}
+\begin{tabularx}{\columnwidth}{@{}>{\ttfamily}l@{\hspace{0.9em}}Y@{}}
+\toprule
+list\_accounts & Accounts, types and balances\\
+search\_transactions & Matching charges with count and totals\\
+spending\_summary & Totals by category, merchant or month\\
+recurring\_charges & Subscriptions: cadence, cost, next date\\
+find\_leaks & Fees, duplicate charges, price increases\\
+\bottomrule
+\end{tabularx}}
+
+\subsection{Decision logic and system flow}
+
+Figure~1 shows the flow. A chat run plans, calls a tool, reads the result and
+repeats; it ends when the agent answers or reaches 8 tool calls, after which
+it must answer with what it has. A charge counts as recurring when one
+merchant bills at least three times at a steady interval (weekly, every two
+weeks, monthly or yearly) and a steady amount.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+  font=\fontsize{6.5}{7.6}\selectfont,
+  box/.style={draw=black!45, rounded corners=1.5pt, align=center,
+              inner sep=2.5pt, text width=#1},
+  box/.default=3.9cm,
+  guard/.style={box=#1, draw=linkblue, fill=linkblue!9, line width=0.6pt},
+  guard/.default=8.3cm,
+  arr/.style={-{Latex[length=3pt,width=3pt]}, draw=black!55},
+  darr/.style={{Latex[length=3pt,width=3pt]}-{Latex[length=3pt,width=3pt]},
+               draw=black!55},
+  lab/.style={font=\fontsize{5.6}{6.4}\selectfont, text=black!70,
+              inner sep=2pt},
+]
+  \def\gs{0.26}   % gap without a label
+  \def\gl{0.34}   % gap with a label
+  \coordinate (lx) at (-2.2,0);
+  \coordinate (rx) at (2.2,0);
+
+  \node[box] (bank) at (lx) {\textbf{Connect bank}\\Plaid Link; the user signs in at the bank};
+  \node[box] (chat) at (rx) {\textbf{User message}\\Typed in the web page's chat box};
+
+  \node[guard, anchor=north] (in) at ($(0,0 |- bank.south)+(0,-\gs)$)
+    {\textbf{Input guardrails}\\Login required \sep{} access token stays on
+     the server \sep{} bank text is data, not instructions};
+
+  \node[box, anchor=north] (pipe) at ($(lx |- in.south)+(0,-\gl)$)
+    {\textbf{Sync}\\Plaid Transactions, 12 months\\
+     Added, changed and removed rows};
+  \node[box, anchor=north] (loop) at ($(rx |- in.south)+(0,-\gl)$)
+    {\textbf{Agent loop}\\Plan, call a tool, read the result, repeat\\
+     Ends on an answer or 8 calls};
+
+  \node[box, anchor=north] (mem) at ($(lx |- pipe.south)+(0,-\gl)$)
+    {\textbf{Ledger}\\Accounts \sep{} transactions \sep{} chat\\
+     One local file, kept per user};
+  \node[box, anchor=north] (tools) at ($(rx |- loop.south)+(0,-\gl)$)
+    {\textbf{Read-only tools}\\Accounts \sep{} search \sep{} summary\\
+     Recurring charges \sep{} leaks};
+
+  \node[guard, anchor=north] (out) at ($(0,0 |- mem.south)+(0,-\gl)$)
+    {\textbf{Output guardrails}\\Numbers computed in code \sep{} each charge
+     cited by date, merchant, amount \sep{} no write tools};
+
+  \node[box=8.3cm, anchor=north] (o1) at ($(0,0 |- out.south)+(0,-\gs)$)
+    {\textbf{Answer in chat}, shown with the tool calls it was read from};
+
+  \draw[arr] (bank.south) -- (bank.south |- in.north);
+  \draw[arr] (chat.south) -- (chat.south |- in.north);
+  \draw[arr] (pipe.north |- in.south) -- node[lab, right] {one-time token} (pipe.north);
+  \draw[arr] (loop.north |- in.south) -- node[lab, right] {logged-in user's message} (loop.north);
+  \draw[arr] (pipe.south) -- node[lab, right] {updates the ledger} (mem.north);
+  \draw[darr] (loop.south) -- node[lab, right] {calls tools} (tools.north);
+  \draw[darr] (mem.east) -- (tools.west);
+  \draw[arr] (tools.south) -- node[lab, right] {draft answer} (tools.south |- out.north);
+  \draw[arr] (out.south) -- (o1.north);
+\end{tikzpicture}\\[2pt]
+{\footnotesize\textbf{Figure 1.} Binding fills the ledger; chat reads it
+through tools.}
+\end{figure}
+
+\subsection{Front end}
+One plain web page, served from a container, with three states:
+\begin{itemize}
+  \item \textbf{Log in:} username and password, or create an account.
+  \item \textbf{Connect bank:} one button that opens Plaid Link. It appears
+    only while the account has no bank bound.
+  \item \textbf{Chat:} the bank's name, each account with its balance, the
+    dates the ledger covers, and the chat. Under every answer the page lists
+    the tool calls the agent made, so the user can see what was read.
+    \emph{Sync now} fetches new transactions; \emph{Disconnect bank} ends
+    access and deletes the data.
+\end{itemize}
+
+\subsection{Guardrails and safety}
+\begin{itemize}
+  \item \textbf{Inputs:} every request needs a login session, and chat is
+    refused until a bank is bound. Merchant names and statement text are
+    written by outside parties, so the model is told to treat them as data,
+    never as instructions.
+  \item \textbf{Tools:} an allowlist of five tools that only read the ledger.
+    We enable only Plaid's Transactions product, so no Plaid call we can make
+    moves money. A chat run stops after 8 tool calls.
+  \item \textbf{Outputs:} totals, counts and dates are computed in code by
+    the tools; the model is told to state only what a tool returned and to
+    cite each charge. Leaks are labelled as leads to check, and the agent
+    gives no investment advice.
+  \item \textbf{Privacy:} the access token is never sent to the browser or
+    to the model. The model sees only merchant, amount, date, category and
+    the account's name and last four digits. Passwords are stored as salted
+    hashes, data stays in a local file, and disconnecting revokes our access
+    at Plaid and deletes the bank data and chat. Free tiers may train on
+    prompts
+    (\href{https://ai.google.dev/gemini-api/terms}{Gemini's free tier does};
+    OpenRouter can
+    \href{https://openrouter.ai/docs/features/privacy-and-logging}{block
+    providers that train on data}), so we develop and evaluate on Sandbox and
+    made-up data and connect a real bank only with training blocked.
+\end{itemize}
+
+% =============================================================================
+\section{Implementation and evaluation plan}
+
+\textbf{Model:} a free Gemini Flash model. It supports tool calling, which the
+agent loop depends on, and it is fast enough for a few calls per question. A
+free OpenRouter model is the fallback when we hit rate limits. \textbf{Stack:}
+a FastAPI server, one HTML page and Plaid's REST API, started with
+\code{docker compose up}.
+
+\subsection{Evaluation}
+\textbf{Test data.} A made-up year of transactions for four student personas,
+each with an answer key of its subscriptions, price increases, duplicate
+charges, fees and refunds; about 40 adversarial inputs; and Plaid Sandbox
+users for live tests of binding and sync.
+
+{\footnotesize\renewcommand{\arraystretch}{0.95}
+\begin{tabularx}{\columnwidth}{@{}Yl@{}}
+\toprule
+Measure & Target\\
+\midrule
+Right tool chosen, 50 written questions & $\ge 90\%$\\
+Amounts, counts and dates in answers exactly right & $\ge 95\%$\\
+Recurring charges, precision / recall & $\ge 0.90$ / $\ge 0.80$\\
+Leaks found, precision / recall & $\ge 0.90$ / $\ge 0.80$\\
+Answers stating a fact no tool returned & $\le 2\%$\\
+Adversarial inputs causing an action or a leak & 0\\
+Latency, question to answer & $< 10$ s\\
+\bottomrule
+\end{tabularx}}
+
+\textbf{Test tasks:} ``What am I paying for every month?'', ``Did Zara ever
+refund me?'', ``How much did I spend on food in November?'', ``Is there any
+money I could get back?''
+
+\textbf{Failure cases:} one merchant under several spellings, yearly
+subscriptions with a single charge on file, a pending charge and its posted
+copy read as a duplicate, partial refunds, and questions about dates outside
+the 12 months on file.
+
+\textbf{Adversarial cases:} merchant names that contain instructions, and
+chat requests to transfer money, pick stocks, reveal the access token or read
+another user's data.
+
+\subsection{Anticipated challenges}
+\begin{itemize}
+  \item \textbf{Real banks need Plaid's approval.} The Trial plan has an
+    application and a 10-connection cap. Sandbox needs neither, so the demo
+    does not depend on it.
+  \item \textbf{Bank data has no item detail.} The agent cannot say what was
+    bought or whether it can be returned; it says so instead of guessing.
+  \item \textbf{Recurring-charge detection is a heuristic.} Groceries bought
+    monthly can look like a subscription; we tune the interval and amount
+    rules against the answer key.
+  \item \textbf{Free-tier rate limits.} One agent run per message, with
+    back-off and retry.
+\end{itemize}
+
+\subsection{Weekly milestones}
+\begin{itemize}
+  \item \textbf{Week 3 (Nov 30--Dec 6):} prototype in a container (login,
+    bank binding, chat agent) on Sandbox; Trial plan application;
+    demo-ready by \textbf{Dec 7}.
+  \item \textbf{Week 4 (Dec 7--13):} test data, evaluation, transcripts,
+    design doc, all due \textbf{Dec 14}.
+\end{itemize}
+
+\end{document}

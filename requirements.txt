@@ -1,0 +1,7 @@
+# Backend (server.py)
+fastapi>=0.110
+uvicorn>=0.29
+# Plaid REST calls (src/plaid.py)
+httpx>=0.27
+# Gemini (src/agent.py)
+google-genai>=1.20
