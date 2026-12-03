@@ -130,6 +130,7 @@ def save_sync(username: str, changes: dict) -> None:
             user["transactions"].pop(t["transaction_id"], None)
         user["accounts"] = [ledger.trim_account(a) for a in bank["accounts"]]
         user["bank"]["cursor"] = changes["cursor"]
+        user["bank"]["status"] = changes["status"]
         user["bank"]["institution"] = bank["institution"] or "Your bank"
 
 
@@ -206,6 +207,13 @@ def chat(body: Message, username: str = Depends(current_user)) -> dict:
         user = store.read()["users"][username]
         if not user["bank"]:
             raise HTTPException(409, "Connect a bank first.")
+        if user["bank"].get("status") != plaid.HISTORY_COMPLETE:
+            # Only the first 30 days had arrived at the last sync: get the rest.
+            try:
+                save_sync(username, plaid.sync(user["bank"]["access_token"], user["bank"]["cursor"]))
+                user = store.read()["users"][username]
+            except plaid.PlaidError:
+                pass   # answer from what is on file; the prompt says it is partial
         try:
             result = agent.respond(user, message, model)
         except Exception as error:   # model unreachable, rate limit, missing key

@@ -9,6 +9,8 @@ import time
 import httpx
 
 NOT_READY = (None, "NOT_READY", "TRANSACTIONS_UPDATE_STATUS_UNKNOWN")
+# Plaid sends the newest 30 days first and the rest of the history later.
+HISTORY_COMPLETE = "HISTORICAL_UPDATE_COMPLETE"
 
 
 class PlaidError(Exception):

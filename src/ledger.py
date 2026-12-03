@@ -4,7 +4,8 @@ agent states is computed here, in code.
 Stored amounts keep Plaid's sign: positive is money out, negative is money in.
 """
 
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
 
@@ -13,13 +14,28 @@ NOT_SPENDING = {"TRANSFER_OUT", "LOAN_PAYMENTS"}
 # Nominal days between charges, and the gaps that count as that cadence.
 CADENCES = {"weekly": (7, 6, 8), "every 2 weeks": (14, 13, 15),
             "monthly": (30, 27, 33), "yearly": (365, 358, 372)}
+# Charges needed before a cadence counts: a short interval repeats by chance
+# more easily than a long one.
+MIN_CHARGES = {"weekly": 4, "every 2 weeks": 3, "monthly": 2, "yearly": 2}
+# Merchants listed in the map the model reads (see overview).
+MAP_REPEATED, MAP_ONCE, MAP_SOURCES = 150, 300, 40
+
+# When the bank gives no merchant name, the raw line carries a reference that
+# differs on every payment ("Zelle payment to SAM Conf# x1y2"). Cutting it off
+# lets payments to the same party group together.
+_PREFIX = re.compile(r"^(MOBILE )?(PURCHASE|CHECKCARD) \d{4} ", re.I)
+_REFERENCE = re.compile(r"\s*(;|\bfor \"|\bConf(irmation)?#|\bDES:|\bDATE:|#?X{4,}|\b\d{2}/\d{2}\b).*$")
+
+
+def _party(name: str) -> str:
+    return _REFERENCE.sub("", _PREFIX.sub("", name)).strip() or name
 
 
 def trim(t: dict) -> dict:
     """The fields we keep from a Plaid transaction."""
     category = t.get("personal_finance_category") or {}
     return {"id": t["transaction_id"], "account_id": t["account_id"], "date": t["date"],
-            "merchant": t.get("merchant_name") or t.get("name") or "Unknown",
+            "merchant": t.get("merchant_name") or _party(t.get("name") or "") or "Unknown",
             "description": t.get("name") or "", "amount": t["amount"],
             "currency": t.get("iso_currency_code") or "USD",
             "category": category.get("primary") or "OTHER",
@@ -40,11 +56,21 @@ def _account_names(user: dict) -> dict:
             for a in user["accounts"]}
 
 
+def _kind(t: dict) -> str:
+    """The most specific category a transaction has."""
+    return t["subcategory"] or t["category"]
+
+
 def _view(t: dict, names: dict) -> dict:
     """A transaction as the model sees it: no ids, direction spelled out."""
-    return {"date": t["date"], "merchant": t["merchant"], "amount": round(abs(t["amount"]), 2),
-            "direction": "out" if t["amount"] > 0 else "in", "category": t["category"],
-            "account": names.get(t["account_id"], ""), "pending": t["pending"]}
+    row = {"date": t["date"], "merchant": t["merchant"], "amount": round(abs(t["amount"]), 2),
+           "direction": "out" if t["amount"] > 0 else "in", "category": _kind(t),
+           "account": names.get(t["account_id"], "")}
+    if t["description"].lower() != t["merchant"].lower():
+        row["bank_line"] = t["description"][:90]
+    if t["pending"]:
+        row["pending"] = True
+    return row
 
 
 def _rows(user: dict, start_date=None, end_date=None) -> list[dict]:
@@ -60,6 +86,66 @@ def coverage(user: dict) -> dict:
             "last_date": max(dates, default=None)}
 
 
+def overview(user: dict) -> str:
+    """The map of the ledger that the model reads before it picks
+    transactions: accounts, months, categories and merchants, with every count
+    and total computed here. It gives the model the bank's own wording, so it
+    can turn "subscriptions" or "coffee" into merchants and categories to
+    search for."""
+    rows = list(user["transactions"].values())
+    lines = ["Accounts:"]
+    for a in user["accounts"]:
+        name = f"{a['name']} ••{a['mask']}" if a["mask"] else a["name"]
+        available = "" if a["available"] is None else f", available {a['available']:.2f}"
+        balance = "unknown" if a["balance"] is None else f"{a['balance']:.2f}"
+        lines.append(f"- {name} ({a['subtype'] or a['type']}): balance {balance}{available} {a['currency']}")
+
+    spent = [t for t in rows if t["amount"] > 0 and t["category"] not in NOT_SPENDING]
+    months = defaultdict(float)
+    for t in spent:
+        months[t["date"][:7]] += t["amount"]
+    lines += ["", "Spending by month (transfers and card payments left out):",
+              "; ".join(f"{month} {total:.2f}" for month, total in sorted(months.items()))]
+
+    kinds = defaultdict(lambda: [0, 0.0])
+    for t in rows:
+        if t["amount"] > 0:
+            kinds[_kind(t)][0] += 1
+            kinds[_kind(t)][1] += t["amount"]
+    lines += ["", "Categories of money out (charges, total):",
+              "; ".join(f"{kind} {count}, {total:.2f}"
+                        for kind, (count, total) in sorted(kinds.items(), key=lambda k: -k[1][1]))]
+
+    charged, paid_in = defaultdict(list), defaultdict(list)
+    for t in rows:
+        (charged if t["amount"] > 0 else paid_in)[t["merchant"]].append(t)
+    repeated = sorted((m for m in charged.items() if len(m[1]) > 1), key=lambda m: -len(m[1]))
+    lines += ["", "Merchants that charged more than once "
+                  "(merchant | charges | total | first to last charge | latest amount | category):"]
+    for merchant, charges in repeated[:MAP_REPEATED]:
+        charges.sort(key=lambda t: t["date"])
+        kind = Counter(_kind(t) for t in charges).most_common(1)[0][0]
+        lines.append(f"{merchant} | {len(charges)} | {sum(t['amount'] for t in charges):.2f} | "
+                     f"{charges[0]['date']} to {charges[-1]['date']} | {charges[-1]['amount']:.2f} | {kind}")
+    if len(repeated) > MAP_REPEATED:
+        lines.append(f"({len(repeated) - MAP_REPEATED} more not listed: search for them.)")
+
+    once = sorted((c[0] for c in charged.values() if len(c) == 1), key=lambda t: -t["amount"])
+    by_kind = defaultdict(list)
+    for t in once[:MAP_ONCE]:
+        by_kind[_kind(t)].append(f"{t['merchant']} {t['amount']:.2f}")
+    lines += ["", "Merchants that charged once, by category (merchant amount):"]
+    lines += [f"{kind}: {'; '.join(names)}" for kind, names in sorted(by_kind.items())]
+    if len(once) > MAP_ONCE:
+        lines.append(f"({len(once) - MAP_ONCE} smaller ones not listed: search for them.)")
+
+    sources = sorted(paid_in.items(), key=lambda m: sum(t["amount"] for t in m[1]))
+    lines += ["", "Money in (source | payments | total):"]
+    lines += [f"{source} | {len(payments)} | {-sum(t['amount'] for t in payments):.2f}"
+              for source, payments in sources[:MAP_SOURCES]]
+    return "\n".join(lines)
+
+
 # ---- Tools -----------------------------------------------------------------
 
 def list_accounts(user: dict) -> dict:
@@ -70,36 +156,57 @@ def list_accounts(user: dict) -> dict:
                          for a in user["accounts"]]}
 
 
-def search_transactions(user: dict, query: str = "", start_date: str = "", end_date: str = "",
+def _in_category(t: dict, category: str) -> bool:
+    return not category or category in (t["category"], t["subcategory"])
+
+
+def search_transactions(user: dict, terms=None, start_date: str = "", end_date: str = "",
                         category: str = "", direction: str = "", min_amount: float = 0,
-                        max_amount: float = 0, limit: int = 25) -> dict:
-    query, category = query.lower().strip(), category.upper().strip()
+                        max_amount: float = 0, sort: str = "newest", limit: int = 40) -> dict:
+    """Transactions that match every filter given. `terms` are alternatives:
+    a row matches when its merchant, bank line or category holds any of them."""
+    terms = [terms] if isinstance(terms, str) else terms or []
+    terms = [term.lower().replace("_", " ").strip() for term in terms if term.strip()]
+    category = category.upper().strip()
     rows = []
     for t in _rows(user, start_date, end_date):
-        if query and query not in f"{t['merchant']} {t['description']}".lower():
+        text = f"{t['merchant']} {t['description']} {t['category']} {t['subcategory']}".lower().replace("_", " ")
+        if terms and not any(term in text for term in terms):
             continue
-        if category and t["category"] != category:
+        if not _in_category(t, category):
             continue
         if direction == "out" and t["amount"] <= 0 or direction == "in" and t["amount"] >= 0:
             continue
         if min_amount and abs(t["amount"]) < min_amount or max_amount and abs(t["amount"]) > max_amount:
             continue
         rows.append(t)
+    if sort == "largest":
+        rows.sort(key=lambda t: -abs(t["amount"]))
+    elif sort == "oldest":
+        rows.reverse()
+    merchants = defaultdict(lambda: [0, 0.0])
+    for t in rows:
+        merchants[t["merchant"]][0] += 1
+        merchants[t["merchant"]][1] += t["amount"]
     names = _account_names(user)
-    limit = max(1, min(int(limit or 25), 50))
+    limit = max(1, min(int(limit or 40), 100))
     return {"count": len(rows),
             "total_out": round(sum(t["amount"] for t in rows if t["amount"] > 0), 2),
             "total_in": round(-sum(t["amount"] for t in rows if t["amount"] < 0), 2),
+            "by_merchant": [{"merchant": merchant, "count": count, "net_out": round(total, 2)}
+                            for merchant, (count, total)
+                            in sorted(merchants.items(), key=lambda m: -abs(m[1][1]))[:15]],
             "shown": min(limit, len(rows)),
             "transactions": [_view(t, names) for t in rows[:limit]]}
 
 
 def spending_summary(user: dict, start_date: str = "", end_date: str = "",
-                     group_by: str = "category") -> dict:
-    keys = {"category": lambda t: t["category"], "merchant": lambda t: t["merchant"],
-            "month": lambda t: t["date"][:7]}
+                     group_by: str = "category", category: str = "") -> dict:
+    keys = {"category": lambda t: t["category"], "subcategory": _kind,
+            "merchant": lambda t: t["merchant"], "month": lambda t: t["date"][:7]}
     key = keys.get(group_by, keys["category"])
-    rows = _rows(user, start_date, end_date)
+    category = category.upper().strip()
+    rows = [t for t in _rows(user, start_date, end_date) if _in_category(t, category)]
     groups = defaultdict(lambda: [0.0, 0])
     for t in rows:
         if t["amount"] > 0 and t["category"] not in NOT_SPENDING:
@@ -117,40 +224,57 @@ def spending_summary(user: dict, start_date: str = "", end_date: str = "",
             "note": "spending_total leaves out transfers and loan or credit card payments."}
 
 
+def _price_groups(rows: list[dict]) -> list[list[dict]]:
+    """Split one merchant's charges into price levels, so a merchant that
+    bills two plans (or a plan plus one-off purchases) is read as two series."""
+    groups = []
+    for t in sorted(rows, key=lambda t: t["amount"]):
+        if groups and t["amount"] <= 1.15 * groups[-1][0]["amount"]:
+            groups[-1].append(t)
+        else:
+            groups.append([t])
+    return groups
+
+
 def recurring_charges(user: dict, today: date | None = None) -> dict:
-    """Merchants charging a steady amount at a steady interval."""
+    """Charges that repeat at a steady amount and interval."""
     today = today or date.today()
     by_merchant = defaultdict(list)
     for t in user["transactions"].values():
         if t["amount"] > 0 and not t["pending"] and t["category"] not in NOT_SPENDING:
             by_merchant[t["merchant"]].append(t)
     found = []
-    for merchant, rows in by_merchant.items():
-        if len(rows) < 3:
-            continue
-        rows.sort(key=lambda t: t["date"])
-        days = [date.fromisoformat(t["date"]) for t in rows]
-        gap = median((b - a).days for a, b in zip(days, days[1:]))
-        cadence = next((name for name, (_, low, high) in CADENCES.items() if low <= gap <= high), None)
-        typical = median(t["amount"] for t in rows)
-        if not cadence or any(abs(t["amount"] - typical) > 0.15 * typical for t in rows):
-            continue
-        nominal = CADENCES[cadence][0]
-        last = rows[-1]["amount"]
-        # The newest charge at an older price, if the price ever changed.
-        before = next((t for t in reversed(rows) if abs(t["amount"] - last) >= 0.01), None)
-        at_price = [t for t in rows if not before or t["date"] > before["date"]]
-        found.append({"merchant": merchant, "cadence": cadence, "amount": round(last, 2),
-                      "monthly_cost": round(last * 30.4 / nominal, 2), "charges_seen": len(rows),
-                      "first_charge": rows[0]["date"], "last_charge": rows[-1]["date"],
-                      "next_expected": (days[-1] + timedelta(days=nominal)).isoformat(),
-                      "still_active": (today - days[-1]).days <= 1.5 * nominal,
-                      "price_change": round(last - before["amount"], 2) if before else 0,
-                      "price_since": at_price[0]["date"]})
+    for merchant, charges in by_merchant.items():
+        for rows in _price_groups(charges):
+            if len(rows) < 2:
+                continue
+            rows.sort(key=lambda t: t["date"])
+            days = [date.fromisoformat(t["date"]) for t in rows]
+            gaps = [(b - a).days for a, b in zip(days, days[1:])]
+            # The cadence most gaps fit; a skipped or late charge may break a few.
+            cadence = next((name for name, (_, low, high) in CADENCES.items()
+                            if sum(low <= gap <= high for gap in gaps) >= 0.6 * len(gaps)), None)
+            if not cadence or len(rows) < MIN_CHARGES[cadence]:
+                continue
+            nominal = CADENCES[cadence][0]
+            last = rows[-1]["amount"]
+            # The newest charge at an older price, if the price ever changed.
+            before = next((t for t in reversed(rows) if abs(t["amount"] - last) >= 0.01), None)
+            at_price = [t for t in rows if not before or t["date"] > before["date"]]
+            found.append({"merchant": merchant, "cadence": cadence, "amount": round(last, 2),
+                          "monthly_cost": round(last * 30.4 / nominal, 2), "charges_seen": len(rows),
+                          "first_charge": rows[0]["date"], "last_charge": rows[-1]["date"],
+                          "next_expected": (days[-1] + timedelta(days=nominal)).isoformat(),
+                          "still_active": (today - days[-1]).days <= 1.5 * nominal,
+                          "price_change": round(last - before["amount"], 2) if before else 0,
+                          "price_since": at_price[0]["date"], "category": _kind(rows[-1])})
     found.sort(key=lambda r: -r["monthly_cost"])
     return {"count": len(found),
             "monthly_total_active": round(sum(r["monthly_cost"] for r in found if r["still_active"]), 2),
-            "recurring": found}
+            "recurring": found,
+            "note": "Only steady amounts at steady intervals are listed. A subscription billed "
+                    "once so far, or one whose amount varies, is not: look for those in the "
+                    "merchant map and search for them."}
 
 
 def find_leaks(user: dict, start_date: str = "", end_date: str = "") -> dict:
@@ -162,20 +286,23 @@ def find_leaks(user: dict, start_date: str = "", end_date: str = "") -> dict:
 
     same = defaultdict(list)
     for t in rows:
-        if t["amount"] > 0 and t["category"] not in NOT_SPENDING:
+        if t["amount"] > 0 and not t["pending"] and t["category"] not in NOT_SPENDING:
             same[(t["merchant"], round(t["amount"], 2), t["account_id"])].append(t)
     doubles = []
+    # Exactly two charges of one amount, a day apart at most. An amount paid
+    # more often than that is a regular price (a fare, a usual order).
     for group in same.values():
-        group.sort(key=lambda t: t["date"])
-        for a, b in zip(group, group[1:]):
-            if (date.fromisoformat(b["date"]) - date.fromisoformat(a["date"])).days <= 1:
-                doubles.append({"merchant": a["merchant"], "amount": round(a["amount"], 2),
-                                "dates": [a["date"], b["date"]],
-                                "account": names.get(a["account_id"], "")})
+        a, b = sorted(group, key=lambda t: t["date"])[:2] if len(group) == 2 else (None, None)
+        if a and (date.fromisoformat(b["date"]) - date.fromisoformat(a["date"])).days <= 1:
+            doubles.append({"merchant": a["merchant"], "amount": round(a["amount"], 2),
+                            "dates": [a["date"], b["date"]],
+                            "account": names.get(a["account_id"], "")})
+    doubles.sort(key=lambda d: -d["amount"])
 
     increases = [{"merchant": r["merchant"], "now": r["amount"], "increase": r["price_change"],
                   "since": r["price_since"]}
-                 for r in recurring_charges(user)["recurring"] if r["price_change"] > 0]
+                 for r in recurring_charges(user)["recurring"]
+                 if r["price_change"] > 0 and r["still_active"] and r["charges_seen"] >= 3]
     return {"bank_fees": {"count": len(fees), "total": round(sum(t["amount"] for t in fees), 2),
                           "transactions": [_view(t, names) for t in fees[:25]]},
             "possible_duplicate_charges": {
