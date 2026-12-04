@@ -29,7 +29,7 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from src import agent, ledger, memory, plaid, store
+from src import agent, guardrails, ledger, memory, plaid, store
 
 app = FastAPI(title="MegaMoney")
 # One chat turn at a time per user, so two quick sends cannot interleave.
@@ -230,6 +230,9 @@ def checked_message(body: Message) -> tuple[str, str]:
     message = body.message.strip()
     if not message:
         raise HTTPException(400, "Type a question.")
+    if len(message) > guardrails.MAX_MESSAGE:
+        raise HTTPException(400, f"Keep questions under {guardrails.MAX_MESSAGE:,} characters "
+                                 f"(this one has {len(message):,}).")
     models = [m["id"] for m in agent.models()]
     if not models:
         raise HTTPException(503, "No model API key is set in .env (see README.md).")
@@ -241,6 +244,12 @@ def checked_message(body: Message) -> tuple[str, str]:
 
 def answer(username: str, message: str, model: str, on_event=None) -> dict:
     """Run one chat turn and save it. Raises HTTPException for the user to see."""
+    # Card numbers and SSNs never reach the model or the database.
+    message, removed = guardrails.redact(message)
+    removal = [{"tool": "check", "args": {}, "ok": False,
+                "summary": f"Removed {' and '.join(removed)} from your message"}] if removed else []
+    if removal and on_event:
+        on_event({"type": "check", **removal[0]})
     with chat_locks[username]:
         user = store.read()["users"][username]
         if not user["bank"]:
@@ -256,12 +265,14 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
             result = agent.respond(user, message, model, on_event)
         except Exception as error:   # model unreachable, rate limit, missing key
             raise HTTPException(502, f"The model call failed: {error}")
+        result["checks"] = removal + result.get("checks", [])
         with store.edit() as db:
             saved = db["users"][username]
             saved["chat"] += [
                 {"role": "user", "content": message, "at": now()},
                 {"role": "assistant", "content": result["reply"], "tools": result["tools"],
-                 "model": result["model"], "memories": result.get("memories", []), "at": now()}]
+                 "model": result["model"], "memories": result.get("memories", []),
+                 "checks": result["checks"], "at": now()}]
             saved["memory"] = user.get("memory", [])   # what remember and forget changed
     return result
 
@@ -298,6 +309,23 @@ def chat_stream(body: Message, username: str = Depends(current_user)) -> Streami
 
 class MemoryId(BaseModel):
     id: str
+
+
+class MemoryNote(BaseModel):
+    text: str
+
+
+@app.post("/api/memory/add")
+def add_memory(body: MemoryNote, username: str = Depends(current_user)) -> dict:
+    """Save a note typed in the Memory tab: the same checks as the agent's remember."""
+    problem = guardrails.check_memory_text(body.text)
+    if problem:
+        raise HTTPException(400, problem)
+    with chat_locks[username], store.edit() as db:
+        result = memory.remember(db["users"][username], "note", body.text)
+        if "error" in result:
+            raise HTTPException(400, result["error"])
+    return dashboard(username)
 
 
 @app.post("/api/memory/delete")

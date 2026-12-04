@@ -40,6 +40,10 @@ class Chat:
                  for c in message.tool_calls or []]
         return (message.content or "").strip(), calls
 
+    def revise(self, answer: str, note: str) -> None:
+        """Send the model a note on its answer (already in messages), for another try."""
+        self.messages.append({"role": "user", "content": note})
+
     def add_results(self, results: list[tuple[Call, dict]]) -> None:
         self.messages += [{"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)}
                           for call, result in results]

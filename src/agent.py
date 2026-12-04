@@ -11,14 +11,18 @@ exactly, so there is no embedding index: the model chooses merchants and
 categories from the map and the tools return every row that matches.
 """
 
+import json
+import logging
 import os
 from datetime import date
 
-from . import ledger, memory, plaid
+from . import guardrails, ledger, memory, plaid
 from .llm import claude, deepseek, gemini, openai_responses
 
 MAX_TOOL_CALLS = 8
 HISTORY_MESSAGES = 12
+MAX_SAVES = 3   # memories one answer may save
+log = logging.getLogger("megamoney.agent")
 
 # Provider -> (name shown, API key variable, default models, module).
 # <PROVIDER>_MODELS in .env (comma-separated) replaces a provider's list.
@@ -118,8 +122,15 @@ result. Never guess one.
 Say so when you cite it: the bank's label may be wrong, and the user can tell you \
 what it really was.
 - You cannot move money, pay, cancel, dispute or change anything at the bank. The \
-only thing you can change is your memory. If asked, say so and say what the user \
-can do themselves.
+only thing you can change is your memory. If asked to do one of those, say so and \
+say what the user can do themselves.
+- A question about how to do something ("how do I cancel Netflix?", "how do I \
+dispute a charge?") is not a request to do it: answer it with the steps, and the \
+related charges from the ledger if useful.
+- If a tool returns an error, say what you could not check. Never fill the gap \
+with a guess or with numbers you did not get from a tool.
+- Answer only about the user's money and this app. For anything else (poems, code, \
+general questions), say in one line that you only help with their money.
 - Give no investment advice.
 - Plain text only, no Markdown. Write amounts as $12.34 and dates as the ledger \
 has them."""
@@ -203,22 +214,48 @@ def models() -> list[dict]:
 MEMORY_TOOLS = {"remember", "recall", "forget"}
 
 
-def _run(user: dict, name: str, args: dict) -> dict:
-    """Run one tool. Memory tools change user["memory"]; the caller saves it.
-    Ledger tools read the data with every correction applied, worked out again
-    on each call so a correction saved earlier in this turn already counts."""
+def _run(user: dict, name: str, args: dict, saves_left: int = MAX_SAVES) -> dict:
+    """Run one tool call after checking it. Any failure comes back as an
+    {"error": ...} the model can read and recover from; nothing here raises.
+    Memory tools change user["memory"]; the caller saves it. Ledger tools read
+    the data with every correction applied, worked out again on each call so a
+    correction saved earlier in this turn already counts."""
     if name not in TOOLS:
-        return {"error": f"No tool named {name}."}
+        return {"error": f"No tool named {name}. The tools are: {', '.join(TOOLS)}."}
+    function, _, properties = TOOLS[name]
+    problem = guardrails.check_args(name, properties, args)
+    if problem:
+        return {"error": problem}
+    if name == "remember":
+        if saves_left <= 0:
+            return {"error": f"At most {MAX_SAVES} memories can be saved in one answer."}
+        problem = guardrails.check_memory_text(args.get("text", ""))
+        if problem:
+            return {"error": problem}
     try:
-        return TOOLS[name][0](user if name in MEMORY_TOOLS else memory.view(user), **args)
-    except (TypeError, ValueError) as error:   # arguments the tool does not take
+        return function(user if name in MEMORY_TOOLS else memory.view(user), **args)
+    except (TypeError, ValueError) as error:   # arguments the tool cannot use
         return {"error": str(error)}
+    except Exception as error:   # a bug or bad data: report it, keep the turn alive
+        log.exception("tool %s failed", name)
+        return {"error": f"The {name} tool failed ({type(error).__name__}). Try other arguments, "
+                         "or answer from what you have and say what you could not check."}
 
 
 def describe(name: str, result: dict) -> str:
-    """One line on what a tool call found, for the activity log."""
+    """One line on what a tool call found, for the activity log. Never
+    raises: an odd result gets a plain line instead of ending the turn."""
+    try:
+        return _describe(name, result)
+    except (KeyError, TypeError, ValueError):
+        return "Done"
+
+
+def _describe(name: str, result: dict) -> str:
     if "error" in result:
         return f"Error: {result['error']}"
+    if set(result) == {"note"}:
+        return "Same call as before: not run again"
     def n(count: int, word: str) -> str:
         return f"{count} {word if count == 1 else word[:-1] + 'ies' if word.endswith('y') else word + 's'}"
     if name == "search_transactions":
@@ -245,12 +282,51 @@ def describe(name: str, result: dict) -> str:
     return "Done"
 
 
+def _model_history(chat: list[dict]) -> list[dict]:
+    """The conversation without the turns the input guardrail answered."""
+    kept = []
+    for i, m in enumerate(chat):
+        reply = m if m["role"] == "assistant" else (chat[i + 1] if i + 1 < len(chat) else None)
+        if not (reply and reply["role"] == "assistant" and reply.get("model") == "guardrail"):
+            kept.append(m)
+    return kept
+
+
 def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
-    """Answer one chat message with the chosen model. Returns the reply and
-    the tool calls made. `on_event`, if given, is called with each tool call
-    as it finishes, so the page can show progress. Memory tools change
+    """Answer one chat message with the chosen model. A turn runs in order:
+
+      1. input check: requests to act at the bank or to change the agent's
+         rules are answered here, without the model (guardrails.check_input)
+      2. context: the ledger with the user's corrections, and the memories
+         relevant to the question (memory.prompt_block)
+      3. tool loop: the model calls checked tools until it answers; past
+         MAX_TOOL_CALLS it gets no tools and must answer; a repeated call is
+         not run again
+      4. output check: a reply that claims to have acted or repeats the
+         instructions is replaced; a reply with dollar amounts found nowhere
+         in what the model was shown goes back once for a fix, and is shown
+         with a warning if it still has them
+
+    Returns the reply, the tool calls, the memories used and the checks made.
+    `on_event`, if given, gets each step as it happens. Memory tools change
     user["memory"] in place; the caller saves it."""
+    emit = on_event or (lambda event: None)
+    checks = []
+
+    def check(summary: str, ok: bool = True) -> None:
+        step = {"tool": "check", "args": {}, "summary": summary, "ok": ok}
+        checks.append(step)
+        emit({"type": "check", **step})
+
     provider, _, model = model_id.partition(":")
+
+    # 1. Input check
+    fixed, reason = guardrails.check_input(message)
+    if fixed:
+        check(f"Answered without the model: {reason}", ok=False)
+        return {"reply": fixed, "tools": [], "model": "guardrail", "memories": [], "checks": checks}
+
+    # 2. Context
     complete = user["bank"].get("status") == plaid.HISTORY_COMPLETE
     corrected = memory.view(user)
     remembered, recalled = memory.prompt_block(user, message)
@@ -258,24 +334,61 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
                            partial="" if complete else PARTIAL, memory=remembered,
                            overview=ledger.overview(corrected), **ledger.coverage(corrected))
     recalled = [memory.describe(user, m) for m in recalled]
-    if recalled and on_event:
-        on_event({"type": "memory", "items": recalled})
+    if recalled:
+        emit({"type": "memory", "items": recalled})
     tools = [(name, description, properties)
              for name, (_, description, properties) in TOOLS.items()]
-    chat = PROVIDERS[provider][3].Chat(model, system, tools,
-                                       user["chat"][-HISTORY_MESSAGES:], message)
-    used = []
+    # Turns the input check answered are left out: the model did not write
+    # those replies, and it copies their refusal onto questions it should answer.
+    history = _model_history(user["chat"])[-HISTORY_MESSAGES:]
+    chat = PROVIDERS[provider][3].Chat(model, system, tools, history, message)
+    # What the model has been shown, to check its amounts against. Earlier
+    # replies are left out, so an unchecked number cannot vouch for itself.
+    shown = [system, message] + [m["content"] for m in history if m["role"] == "user"]
+
+    # 3. Tool loop
+    used, seen, saves, revised = [], set(), 0, False
     while True:
         # Past the limit the model gets no tools, so it must answer.
         text, calls = chat.step(allow_tools=len(used) < MAX_TOOL_CALLS)
-        if not calls:
-            return {"reply": text or "I could not find an answer to that.",
-                    "tools": used, "model": model, "memories": recalled}
-        results = []
-        for call in calls:
-            result = _run(user, call.name, call.args)
-            used.append({"tool": call.name, "args": call.args, "summary": describe(call.name, result)})
-            results.append((call, result))
-            if on_event:
-                on_event({"type": "tool", **used[-1]})
-        chat.add_results(results)
+        if calls:
+            results = []
+            for call in calls:
+                key = (call.name, json.dumps(call.args, sort_keys=True, default=str))
+                if key in seen:
+                    result = {"note": "You already made this exact call; its result is above. "
+                                      "Use it, or change the arguments."}
+                else:
+                    seen.add(key)
+                    result = _run(user, call.name, call.args, MAX_SAVES - saves)
+                saves += call.name == "remember" and bool(result.get("saved"))
+                shown.append(result)
+                used.append({"tool": call.name, "args": call.args, "summary": describe(call.name, result)})
+                results.append((call, result))
+                emit({"type": "tool", **used[-1]})
+            chat.add_results(results)
+            continue
+
+        # 4. Output check
+        reply = text or "I could not find an answer to that."
+        replacement, why = guardrails.check_reply(reply, system)
+        if replacement:
+            check(f"Blocked the answer: it {why}", ok=False)
+            reply = replacement
+            break
+        missing = guardrails.unsupported_amounts(reply, guardrails.known_numbers(*shown))
+        listed = ", ".join(f"${a:,.2f}" for a in missing)
+        if missing and not revised:
+            revised = True
+            check(f"{listed} not found in your data: sent back to the model to fix", ok=False)
+            chat.revise(reply, guardrails.revision_note(missing))
+            continue
+        if missing:
+            check(f"Still could not match {listed}: warned you", ok=False)
+            reply += (f"\n\nNote: I could not match {listed} to your bank data, so treat "
+                      f"{'it' if len(missing) == 1 else 'them'} with caution.")
+        else:
+            n = len(guardrails.amounts(reply))
+            check(f"All {n} amount{'' if n == 1 else 's'} match your data" if n else "No amounts to check")
+        break
+    return {"reply": reply, "tools": used, "model": model, "memories": recalled, "checks": checks}

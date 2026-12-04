@@ -66,6 +66,11 @@ class Chat:
             return "", calls
         return (response.text or "").strip(), []
 
+    def revise(self, answer: str, note: str) -> None:
+        """Send the model its answer back with a note, for another try."""
+        self.contents.append(types.Content(role="model", parts=[types.Part(text=answer)]))
+        self.contents.append(types.Content(role="user", parts=[types.Part(text=note)]))
+
     def add_results(self, results: list[tuple[Call, dict]]) -> None:
         self.contents.append(types.Content(role="user", parts=[
             types.Part.from_function_response(name=call.name, response=result)

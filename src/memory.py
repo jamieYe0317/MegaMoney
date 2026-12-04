@@ -145,11 +145,26 @@ def prompt_block(user: dict, question: str) -> tuple[str, list[dict]]:
     return "\n".join(lines) or "No saved note matches this question.", retrieved
 
 
+def _changes(user: dict, m: dict) -> dict:
+    """What a correction does, for the page: the rows' label before and after."""
+    row = next((t for t in user["transactions"].values() if _matches(m, t)), None)
+    before = after = None
+    if row:
+        before = {"merchant": row["merchant"], "category": row["subcategory"] or row["category"]}
+        fixed = _relabel(row, m)
+        after = {"merchant": fixed["merchant"], "category": fixed["subcategory"] or fixed["category"]}
+    return {"before": before, "after": after, "not_recurring": bool(m.get("not_recurring"))}
+
+
 def public(user: dict) -> list[dict]:
     """Memories for the page, newest first."""
-    return [{"id": m["id"], "kind": m["kind"], "text": m["text"], "at": m["at"],
-             "applied": matched(user, m) if m["kind"] == "correction" else None}
-            for m in reversed(user.get("memory", []))]
+    out = []
+    for m in reversed(user.get("memory", [])):
+        entry = {"id": m["id"], "kind": m["kind"], "text": m["text"], "at": m["at"]}
+        if m["kind"] == "correction":
+            entry.update(applied=matched(user, m), **_changes(user, m))
+        out.append(entry)
+    return out
 
 
 # ---- Tools ---------------------------------------------------------------------

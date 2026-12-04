@@ -39,6 +39,10 @@ class Chat:
                  for item in response.output if item.type == "function_call"]
         return (response.output_text or "").strip(), calls
 
+    def revise(self, answer: str, note: str) -> None:
+        """Send the model a note on its answer (already in input), for another try."""
+        self.input.append({"role": "user", "content": note})
+
     def add_results(self, results: list[tuple[Call, dict]]) -> None:
         self.input += [{"type": "function_call_output", "call_id": call.id,
                         "output": json.dumps(result)}
