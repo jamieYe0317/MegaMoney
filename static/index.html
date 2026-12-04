@@ -27,13 +27,42 @@
 
   /* Chat screen: top bar, then the conversation and the side panel */
   #chat { height: 100%; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; font-size: 14px; color: #5d5d5d;
-           border-bottom: 1px solid var(--line); }
-  .brand { font-size: 17px; font-weight: 600; color: #0d0d0d; }
+  header { display: flex; align-items: center; gap: 8px; height: 58px; padding: 0 16px 0 20px; font-size: 14px;
+           color: var(--muted); border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9);
+           backdrop-filter: blur(8px); position: relative; z-index: 3; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 650; color: #0d0d0d;
+           letter-spacing: -.01em; margin-right: 6px; }
+  .logo { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 15px;
+          font-weight: 700; color: #fff; background: linear-gradient(135deg, #0d0d0d 0%, #0a7d4f 140%); }
+  .bank-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border-radius: 999px;
+               background: var(--soft); border: 1px solid var(--line); font-size: 13px; color: #0d0d0d; }
+  .bank-chip:has(#bank-name:empty) { display: none; }
+  .bank-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+                    box-shadow: 0 0 0 3px rgba(10,125,79,.15); }
+  .bank-chip.loading .dot { background: #e0a100; box-shadow: 0 0 0 3px rgba(224,161,0,.18); }
   .spacer { flex: 1; }
-  .pill { background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px;
-          font-size: 13px; color: #0d0d0d; }
-  .pill[aria-pressed="true"] { background: #0d0d0d; color: #fff; border-color: #0d0d0d; }
+  .ghost { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px;
+           border: 1px solid transparent; background: none; color: #3d3d3d; font-size: 14px; }
+  .ghost:hover { background: var(--soft); }
+  .ghost .icon { font-size: 15px; line-height: 1; }
+  .ghost[aria-pressed="true"] { background: var(--soft); border-color: var(--line); color: #0d0d0d; }
+  #sync:disabled { opacity: 1; color: var(--muted); }
+  #sync:disabled .icon { animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .menu { position: relative; margin-left: 4px; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #0d0d0d; color: #fff;
+            font-size: 14px; font-weight: 600; }
+  .avatar:hover, .avatar[aria-expanded="true"] { box-shadow: 0 0 0 3px #e6e6e4; }
+  .dropdown { position: absolute; right: 0; top: calc(100% + 8px); min-width: 210px; background: #fff;
+              border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.1);
+              padding: 6px; z-index: 6; }
+  .dropdown .signed-in { padding: 8px 10px 10px; font-size: 13px; color: var(--muted);
+                         border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .dropdown .signed-in b { color: #0d0d0d; font-weight: 600; }
+  .dropdown button { display: block; width: 100%; text-align: left; background: none; border: 0;
+                     padding: 8px 10px; border-radius: 8px; font-size: 14px; color: #0d0d0d; }
+  .dropdown button:hover { background: var(--soft); }
+  .dropdown .danger { color: #b00020; }
   .layout { flex: 1; min-height: 0; display: flex; }
 
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -99,6 +128,19 @@
   .hint { margin: 0 0 12px; font-size: 12px; color: var(--faint); }
   .warn { margin: 8px 0 0; font-size: 12px; color: var(--amber); background: var(--amber-bg);
           border-radius: 8px; padding: 6px 10px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stats div { background: var(--soft); border-radius: 10px; padding: 8px 10px; }
+  .stats strong { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 12px; color: var(--muted); }
+  .range { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .range::before, .range::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #0d0d0d; flex: none; order: 1; }
+  .range::after { order: 3; }
+  .range .from { order: 0; } .range .line { order: 2; flex: 1; height: 2px; background: #0d0d0d; border-radius: 1px; }
+  .range .to { order: 4; }
+  .range.empty::before, .range.empty::after { display: none; }
+  .status { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; color: var(--faint); }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+  .status.loading::before { background: #e0a100; }
   .rows { list-style: none; margin: 0; padding: 0; }
   .rows li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px;
              border-top: 1px solid var(--line); }
@@ -112,6 +154,19 @@
   .rows li.ask { margin: 0 -8px; padding: 7px 8px; }
   .more { font-size: 12px; color: var(--muted); background: none; border: 0; padding: 6px 0 0; text-decoration: underline; }
   .lead { color: var(--amber); }
+  .remove { flex: none; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; padding: 0;
+            color: var(--faint); font-size: 16px; line-height: 1; opacity: 0; }
+  .remove:hover { background: #ececea; color: #b00020; }
+  .remove:focus-visible, li:hover > .q .remove, .turn:hover .remove { opacity: 1; }
+  #activity .q .right { display: flex; align-items: center; gap: 4px; flex: none; }
+  .turn { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 22px; }
+  .turn .msg.user { margin: 0; }
+  #activity > li[data-index], #activity > li.live { cursor: pointer; transition: border-color .15s; }
+  #activity > li[data-index]:hover, #activity > li.live:hover { border-color: #cfcfcc; }
+  .msg.user.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0%, 30% { background: #dff3e9; box-shadow: 0 0 0 3px #bfe6d2; } 100% { background: #f4f4f4; } }
+  .tab-actions { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+  .tab-actions .more { padding: 0; }
   .none { font-size: 14px; color: var(--faint); }
 
   .bars { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding-top: 6px; }
@@ -134,12 +189,12 @@
     #panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 4; width: min(380px, 92vw);
              box-shadow: -8px 0 30px rgba(0,0,0,.12); }
     #panel-close { display: block; }
-    header .who, header #bank-name { display: none; }
+    header .ghost .label { display: none; }
   }
 
   #error { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
            background: #fdecea; color: #b00020; border: 1px solid #f5c2c0; border-radius: 12px;
-           padding: 10px 16px; font-size: 14px; max-width: 90%; }
+           padding: 10px 16px; font-size: 14px; max-width: 90%; cursor: pointer; }
   #error:empty { display: none; }
   #error.info { background: #f4f4f4; color: #0d0d0d; border-color: #e3e3e3; }
 
@@ -170,14 +225,22 @@
 
 <div id="chat" hidden>
   <header>
-    <span class="brand">MegaMoney</span>
-    <span id="bank-name"></span>
+    <span class="brand"><span class="logo" aria-hidden="true">M</span>MegaMoney</span>
+    <span class="bank-chip" id="bank-chip" title="Your connected bank"><span class="dot"></span><span id="bank-name"></span></span>
     <span class="spacer"></span>
-    <button id="sync" class="link">Sync now</button>
-    <button id="disconnect" class="link">Disconnect bank</button>
-    <span class="who"></span>
-    <button class="link logout">Log out</button>
-    <button id="panel-toggle" class="pill" aria-pressed="true" aria-controls="panel">Overview</button>
+    <button id="sync" class="ghost" title="Get new transactions from your bank">
+      <span class="icon" aria-hidden="true">↻</span><span class="label">Sync</span></button>
+    <button id="panel-toggle" class="ghost" aria-pressed="true" aria-controls="panel" title="Show or hide the overview">
+      <span class="icon" aria-hidden="true">▤</span><span class="label">Overview</span></button>
+    <div class="menu">
+      <button id="account-button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Account"></button>
+      <div id="account-menu" class="dropdown" role="menu" hidden>
+        <div class="signed-in">Signed in as <b class="who"></b></div>
+        <button role="menuitem" class="clear-history">Clear chat history</button>
+        <button role="menuitem" class="logout">Log out</button>
+        <button role="menuitem" id="disconnect" class="danger">Disconnect bank</button>
+      </div>
+    </div>
   </header>
   <div class="layout">
     <main>
@@ -208,29 +271,29 @@
         <button id="panel-close" aria-label="Close panel">×</button>
       </div>
       <section class="tab" id="tab-overview" role="tabpanel">
-        <p class="hint">Worked out from your bank data in code, not by the model. Click a row to ask about it.</p>
+        <p class="hint">Click any row to ask about it.</p>
         <div class="card">
           <h3>Your data</h3>
-          <div id="data-status"></div>
-          <p class="sub" id="data-synced"></p>
+          <div class="stats" id="data-stats"></div>
+          <div class="range" id="data-range"></div>
+          <p class="status" id="data-synced"></p>
           <p class="warn" id="data-partial" hidden>Your bank is still sending older history. Answers may miss earlier months.</p>
         </div>
         <div class="card"><h3>Accounts</h3><ul class="rows" id="accounts"></ul></div>
         <div class="card">
           <h3>Spending by month</h3>
           <div class="bars" id="months"></div>
-          <p class="sub">Transfers between your accounts and card payments are left out.</p>
+          <p class="sub">Includes Zelle and Venmo payments. Savings, investment transfers and card payments are left out.</p>
         </div>
         <div class="card">
           <h3>Recurring charges <span id="recurring-total"></span></h3>
           <ul class="rows" id="recurring"></ul>
           <button class="more" id="recurring-more" hidden></button>
-          <p class="sub">Steady amounts at steady intervals. Bills that vary or charge once a year are not listed: ask in the chat.</p>
         </div>
         <div class="card"><h3>Money you might get back</h3><ul class="rows" id="leads"></ul></div>
       </section>
       <section class="tab" id="tab-activity" role="tabpanel" hidden>
-        <p class="hint">Every lookup MegaMoney made in your bank data to answer you, newest first.</p>
+        <div class="tab-actions"><button class="more clear-history" hidden>Clear history</button></div>
         <ol id="activity"></ol>
       </section>
     </aside>
@@ -284,10 +347,16 @@ async function stream(path, body, onEvent) {
   }
 }
 
-function notice(text, info) {
+// A message at the top. Info messages fade after a few seconds unless
+// sticky; errors stay until the next action. A click dismisses either.
+let noticeTimer;
+function notice(text, info, sticky) {
+  clearTimeout(noticeTimer);
   $('error').textContent = text;
   $('error').className = info ? 'info' : '';
+  if (text && info && !sticky) noticeTimer = setTimeout(() => notice(''), 4000);
 }
+$('error').onclick = () => notice('');
 
 // Run an action; show its error, and disable the button while it runs.
 async function run(button, action) {
@@ -366,17 +435,28 @@ function ask(text) {
   const message = text.trim();
   if (!message || $('send').disabled) return;
   $('question').value = ''; $('question').style.height = 'auto';
-  addMessage('user', message);
+  const question = addMessage('user', message);
   const reply = addMessage('assistant', '');
   const steps = [];
   showWorking(reply, steps);
   const entry = startActivity(message);
+  entry.bubble = question; entry.classList.add('live');
   run($('send'), async () => {
     let finished = false;
     try {
       await stream('/api/chat/stream', {message, model: $('model').value}, event => {
         if (event.type === 'tool') { steps.push(event); showWorking(reply, steps); addActivityStep(entry, event); }
-        else if (event.type === 'done') { finished = true; fillMessage(reply, event.reply, event.tools, event.model); endActivity(entry, event.tools); }
+        else if (event.type === 'done') {
+          finished = true;
+          fillMessage(reply, event.reply, event.tools, event.model); endActivity(entry, event.tools);
+          const index = chatLog.length;
+          chatLog.push({role: 'user', content: message},
+                       {role: 'assistant', content: event.reply, tools: event.tools, model: event.model,
+                        at: new Date().toISOString()});
+          withRemove(question, index);
+          entry.querySelector('.right').appendChild(removeButton(index));
+          entry.dataset.index = index;
+        }
         else if (event.type === 'error') throw new Error(event.detail);
       });
       if (!finished) throw new Error('The connection closed before an answer arrived. Try again.');
@@ -412,13 +492,34 @@ $('question').oninput = () => {
 for (const chip of all('.chips button')) chip.onclick = () => ask(chip.textContent);
 
 // ---- Activity log ----
-function activityEntry(question, at) {
+function removeButton(index) {
+  const button = el('button', 'remove', '×');
+  button.title = 'Delete this question and its answer';
+  button.setAttribute('aria-label', button.title);
+  button.onclick = event => { event.stopPropagation(); deleteTurn(index, button); };
+  return button;
+}
+
+// `at` is the answer's time; "now" while it is still coming; nothing for
+// chats saved before times were kept.
+function activityEntry(question, at, index) {
   const li = el('li');
   const q = li.appendChild(el('div', 'q'));
   q.appendChild(el('span', '', `“${question}”`)).title = question;
-  q.appendChild(el('time', '', at ? clock(at) : 'now'));
+  const right = q.appendChild(el('span', 'right'));
+  right.appendChild(el('time', '', at === 'now' ? 'now' : clock(at)));
+  if (index !== undefined) { right.appendChild(removeButton(index)); li.dataset.index = index; }
   li.appendChild(el('ul', 'steps'));
+  li.onclick = () => jumpTo(li.bubble || document.querySelector(`.turn[data-index="${li.dataset.index}"] .msg`));
   return li;
+}
+
+// Scroll the chat to a question and flash it.
+function jumpTo(bubble) {
+  if (!bubble) return;
+  if (narrow()) showPanel(false);
+  bubble.scrollIntoView({behavior: 'smooth', block: 'center'});
+  bubble.classList.remove('flash'); void bubble.offsetWidth; bubble.classList.add('flash');
 }
 
 function finishEntry(li, tools) {
@@ -430,7 +531,7 @@ function finishEntry(li, tools) {
 
 function startActivity(question) {
   $('activity').querySelector(':scope > li.none')?.remove();
-  const li = activityEntry(question);
+  const li = activityEntry(question, 'now');
   li.querySelector('.steps').after(el('div', 'thinking', 'Working'));
   $('activity').prepend(li);
   updateActivityCount();
@@ -446,13 +547,14 @@ function endActivity(li, tools) {
 function updateActivityCount() {
   const n = $('activity').querySelectorAll('.step').length;
   $('activity-count').textContent = n; $('activity-count').hidden = !n;
+  $('tab-activity').querySelector('.clear-history').hidden = !$('activity').querySelector(':scope > li:not(.none)');
 }
 
 function showActivity(chat) {
   $('activity').innerHTML = '';
   for (let i = 0; i < chat.length; i++) {
     if (chat[i].role !== 'user' || chat[i + 1]?.role !== 'assistant') continue;
-    const li = activityEntry(chat[i].content, chat[i + 1].at || chat[i].at);
+    const li = activityEntry(chat[i].content, chat[i + 1].at || chat[i].at, i);
     finishEntry(li, chat[i + 1].tools || []);
     $('activity').prepend(li);
   }
@@ -460,6 +562,41 @@ function showActivity(chat) {
     $('activity').appendChild(el('li', 'none', 'Nothing yet. Ask a question and each lookup shows up here.'));
   updateActivityCount();
 }
+
+// The conversation as the server holds it, so a turn can be named by position.
+let chatLog = [];
+
+function showChat(chat) {
+  chatLog = chat;
+  $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
+  document.querySelector('main').classList.add('fresh');
+  chat.forEach((m, i) => {
+    const node = addMessage(m.role, m.content, m.tools, m.model);
+    if (m.role === 'user' && chat[i + 1]?.role === 'assistant') withRemove(node, i);
+  });
+  showActivity(chat);
+}
+
+// Put a delete button beside a question bubble.
+function withRemove(bubble, index) {
+  const turn = el('div', 'turn');
+  turn.dataset.index = index;
+  bubble.replaceWith(turn);
+  turn.append(removeButton(index), bubble);
+}
+
+async function deleteTurn(index, button) {
+  if ($('send').disabled) return notice('Wait for the current answer to finish.');
+  await run(button, async () => {
+    showChat(await api('/api/chat/delete', {index, question: chatLog[index].content}));
+  });
+}
+
+for (const button of all('.clear-history')) button.onclick = () => {
+  if ($('send').disabled) return notice('Wait for the current answer to finish.');
+  if (confirm('Delete this conversation and its activity log? Your bank data stays.'))
+    run(button, async () => { await api('/api/chat/clear', {}); showChat([]); notice('History cleared.', true); });
+};
 
 // ---- Side panel ----
 function selectTab(name) {
@@ -477,6 +614,9 @@ function showPanel(open) {
 }
 $('panel-toggle').onclick = () => showPanel($('panel').hidden);
 $('panel-close').onclick = () => showPanel(false);
+// Becoming narrow closes the drawer; becoming wide brings back the saved choice.
+matchMedia('(max-width: 1000px)').addEventListener('change', event =>
+  showPanel(!event.matches && localStorage.getItem('megamoney-panel') !== 'closed'));
 showPanel(!narrow() && localStorage.getItem('megamoney-panel') !== 'closed');
 
 // A row that asks the chat a question when clicked.
@@ -497,11 +637,22 @@ function row(name, detail, amount, extra) {
 
 function showDashboard(d) {
   const b = d.bank;
-  $('data-status').textContent = b.transactions
-    ? `${b.transactions.toLocaleString()} transactions, ${day(b.first_date)} – ${day(b.last_date)}`
-    : 'No transactions yet. Press Sync now in a minute.';
-  $('data-synced').textContent = `From ${b.institution}${b.synced_at ? ` · synced ${clock(b.synced_at)}` : ''}`;
+  const days = b.first_date ? (new Date(b.last_date) - new Date(b.first_date)) / 864e5 : 0;
+  const stat = (value, label) => { const box = el('div'); box.appendChild(el('strong', '', value));
+                                   box.appendChild(el('span', '', label)); return box; };
+  $('data-stats').replaceChildren(
+    stat(b.transactions.toLocaleString(), b.transactions === 1 ? 'transaction' : 'transactions'),
+    stat(b.transactions ? Math.max(1, Math.round(days / 30.4)) : 0, 'months'),
+    stat(d.accounts.length, d.accounts.length === 1 ? 'account' : 'accounts'));
+  $('data-range').replaceChildren(...(b.transactions
+    ? [el('span', 'from', day(b.first_date)), el('span', 'line'), el('span', 'to', day(b.last_date))]
+    : [el('span', 'from', 'No transactions yet. Press Sync now in a minute.')]));
+  $('data-range').classList.toggle('empty', !b.transactions);
+  $('data-synced').textContent = `${b.complete ? 'Synced' : 'Loading'} from ${b.institution}` +
+                                 (b.synced_at ? ` · ${clock(b.synced_at)}` : '');
+  $('data-synced').classList.toggle('loading', !b.complete);
   $('data-partial').hidden = b.complete;
+  $('bank-chip').classList.toggle('loading', !b.complete);
 
   $('accounts').innerHTML = '';
   for (const a of d.accounts) {
@@ -558,7 +709,7 @@ function showDashboard(d) {
 
 async function loadDashboard() {
   try { showDashboard(await api('/api/dashboard')); }
-  catch (error) { $('data-status').textContent = `Could not load: ${error.message}`; }
+  catch (error) { $('data-synced').textContent = `Could not load the overview: ${error.message}`; }
 }
 
 // ---- Bank ----
@@ -578,17 +729,14 @@ async function refresh() {
   }
   $('auth').hidden = true; $('bind').hidden = !!me.bank; $('chat').hidden = !me.bank;
   for (const who of all('.who')) who.textContent = me.username;
+  $('account-button').textContent = me.username.slice(0, 1).toUpperCase();
   $('sandbox-hint').hidden = me.plaid_env !== 'sandbox';
   if (!me.plaid_ready && !me.bank) notice('Plaid keys are missing: fill in .env (see README.md).');
   if (!me.bank) return;
   showBank(me.bank);
   showModels(me.models);
   loadDashboard();
-  $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
-  document.querySelector('main').classList.add('fresh');
-  const chat = await api('/api/chat');
-  for (const m of chat) addMessage(m.role, m.content, m.tools, m.model);
-  showActivity(chat);
+  showChat(await api('/api/chat'));
   $('question').focus();
 }
 
@@ -597,7 +745,7 @@ $('connect').onclick = () => run($('connect'), async () => {
   Plaid.create({
     token: link_token,
     onSuccess: public_token => run($('connect'), async () => {
-      notice('Reading your transactions. This can take up to a minute…', true);
+      notice('Reading your transactions. This can take up to a minute…', true, true);
       await api('/api/plaid/exchange', {public_token});
       notice('');
       await refresh();
@@ -615,6 +763,16 @@ $('disconnect').onclick = () => {
   if (confirm('Disconnect the bank and delete its data and this chat?'))
     run($('disconnect'), async () => { await api('/api/plaid/disconnect', {}); await refresh(); });
 };
+
+// ---- Account menu ----
+function showMenu(open) {
+  $('account-menu').hidden = !open;
+  $('account-button').setAttribute('aria-expanded', open);
+}
+$('account-button').onclick = event => { event.stopPropagation(); showMenu($('account-menu').hidden); };
+document.addEventListener('click', event => { if (!event.target.closest('.menu')) showMenu(false); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') showMenu(false); });
+$('account-menu').addEventListener('click', event => { if (event.target.closest('button')) showMenu(false); });
 
 // ---- Login ----
 const credentials = () => ({username: $('username').value, password: $('password').value});

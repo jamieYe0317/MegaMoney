@@ -45,6 +45,11 @@ class PublicToken(BaseModel):
     public_token: str
 
 
+class Turn(BaseModel):
+    index: int       # position of the question in the chat
+    question: str    # its text, to check the index still points at it
+
+
 class Message(BaseModel):
     message: str
     model: str = ""
@@ -197,6 +202,27 @@ def disconnect(username: str = Depends(current_user)) -> dict:
 @app.get("/api/chat")
 def history(username: str = Depends(current_user)) -> list[dict]:
     return store.read()["users"][username]["chat"]
+
+
+@app.post("/api/chat/clear")
+def clear_chat(username: str = Depends(current_user)) -> dict:
+    """Delete the conversation, and with it the activity log. Bank data stays."""
+    with chat_locks[username], store.edit() as db:
+        db["users"][username]["chat"] = []
+    return {}
+
+
+@app.post("/api/chat/delete")
+def delete_turn(body: Turn, username: str = Depends(current_user)) -> list[dict]:
+    """Delete one question and its answer. Returns the chat that is left."""
+    with chat_locks[username], store.edit() as db:
+        chat = db["users"][username]["chat"]
+        i = body.index
+        if not (0 <= i < len(chat) - 1 and chat[i]["role"] == "user"
+                and chat[i]["content"] == body.question and chat[i + 1]["role"] == "assistant"):
+            raise HTTPException(409, "That message has changed. Reload the page and try again.")
+        del chat[i:i + 2]
+        return chat
 
 
 def checked_message(body: Message) -> tuple[str, str]:
