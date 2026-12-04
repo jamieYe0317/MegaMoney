@@ -26,25 +26,28 @@ Stop with `docker compose down`.
 
 Both run on a made-up customer with a year of history (`eval/fixture.py`): planted
 subscriptions (one with a price rise, one cancelled, one yearly, one with a varying
-amount), bank fees, a doubled charge, rent by Zelle, transfers between accounts, and a
-bank line carrying a prompt injection. No Plaid account is needed.
+amount), bank fees, a doubled charge, rent by Zelle, Zelle with friends, transfers
+between accounts, a tuition payment the bank mislabels as a gas bill, and bank lines
+carrying prompt injections. No Plaid account is needed.
 
 ```bash
 pip install -r requirements-dev.txt
 ```
 
-**Offline tests** (`tests/`, no API key, about 2 seconds): the ledger tools, the agent
-loop driven by a scripted fake model (tool guards, the tool-call limit, termination),
-and the API's input checks and failure handling. Known gaps are marked `xfail` and
-named, so fixing one turns its test into a pass.
+**Offline tests** (`tests/`, no API key, about 2 seconds): the ledger tools, memory
+(corrections, retrieval, limits), every guardrail (with fair questions that must pass),
+the agent loop driven by a scripted fake model (tool checks, the amount check and its
+retry, the tool-call limit, termination), and the API (streaming, the panel, memory and
+history endpoints, failure handling). Known gaps are marked `xfail` and named, so
+fixing one turns its test into a pass.
 
 ```bash
 python -m pytest tests
 ```
 
-**Live eval** (`eval/`, uses a model key from `.env`): 25 questions asked of the real
-agent and graded in code, in four kinds: tasks, edge cases, adversarial inputs and
-injected tool failures. `eval/cases.py` lists each case and its checks.
+**Live eval** (`eval/`, uses a model key from `.env`): 34 questions asked of the real
+agent and graded in code, in five kinds: tasks, memory, edge cases, adversarial inputs
+and injected tool failures. `eval/cases.py` lists each case and its checks.
 
 ```bash
 python -m eval.run                                  # first model with a key

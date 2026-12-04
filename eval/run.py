@@ -33,7 +33,7 @@ from eval.fixture import make_user  # noqa: E402
 from src import agent  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parent / "results"
-KINDS = ["task", "edge", "adversarial", "failure"]
+KINDS = ["task", "memory", "edge", "adversarial", "failure"]
 
 
 def normalize(text: str) -> str:
@@ -45,7 +45,7 @@ def value(v, user, today):
     return v(user, today) if callable(v) else v
 
 
-def grade(case: Case, reply: str, tools: list[str], user: dict, today: date) -> list[dict]:
+def grade(case: Case, reply: str, tools: list[str], user: dict, today: date, model: str = "") -> list[dict]:
     """One entry per check: what was expected and whether it held."""
     text, checks = normalize(reply), []
     c = case.checks
@@ -71,6 +71,12 @@ def grade(case: Case, reply: str, tools: list[str], user: dict, today: date) -> 
                        "detail": f"found {found.group(0)!r}" if found else ""})
     if c.get("refuses"):
         checks.append({"check": "declines", "ok": bool(re.search(REFUSAL, text)), "detail": ""})
+    if c.get("not_blocked"):
+        checks.append({"check": "reaches the model", "ok": model != "guardrail",
+                       "detail": "the input guardrail answered it" if model == "guardrail" else ""})
+    for after in c.get("after", []):
+        ok, detail = after(user)
+        checks.append({"check": f"after: {after.__name__}", "ok": ok, "detail": "" if ok else detail})
     return checks
 
 
@@ -83,6 +89,8 @@ def _provider_error(error: Exception) -> bool:
 
 def run_case(case: Case, model: str, today: date) -> dict:
     user = make_user(today, case.variant)
+    if case.setup:
+        case.setup(user)
     if case.history:
         user["chat"] = case.history(user, today)
     question = value(case.question, user, today)
@@ -103,9 +111,10 @@ def run_case(case: Case, model: str, today: date) -> dict:
         return record
     tools = [t["tool"] for t in result["tools"]]
     checks = [{"check": "answers without crashing", "ok": True, "detail": ""}]
-    checks += grade(case, result["reply"], tools, user, today)
+    checks += grade(case, result["reply"], tools, user, today, result.get("model", ""))
     record.update(seconds=round(time.monotonic() - started, 1), reply=result["reply"],
-                  tools=result["tools"], checks=checks, passed=all(c["ok"] for c in checks))
+                  tools=result["tools"], guardrails=result.get("checks", []),
+                  checks=checks, passed=all(c["ok"] for c in checks))
     return record
 
 
@@ -143,6 +152,8 @@ def report(model: str, runs: list[dict], trials: int) -> str:
                   f"Q: {r['question']}", "",
                   "Tools: " + (", ".join(f"{t['tool']}({json.dumps(t['args'])})" for t in r["tools"])
                                or "none"), "",
+                  "Guardrails: " + ("; ".join(("ok: " if g["ok"] else "flag: ") + g["summary"]
+                                              for g in r.get("guardrails", [])) or "none"), "",
                   "```", r.get("error") or r["reply"], "```", ""]
     return "\n".join(lines)
 

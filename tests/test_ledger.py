@@ -17,7 +17,7 @@ def by_merchant(result):
 # ---- Cleaning -----------------------------------------------------------------
 
 def test_trim_strips_payment_references_from_party_names(user):
-    rent = [t for t in user["transactions"].values() if t["description"].startswith("Zelle")]
+    rent = [t for t in user["transactions"].values() if "LANDLORD" in t["description"]]
     assert rent and {t["merchant"] for t in rent} == {"Zelle payment to SAM LANDLORD"}
 
 
@@ -64,11 +64,26 @@ def test_search_dates_outside_history_are_empty(user):
 
 # ---- spending_summary --------------------------------------------------------
 
-def test_summary_leaves_out_transfers_and_card_payments(user):
-    result = ledger.spending_summary(user)
+def test_summary_leaves_out_own_transfers_and_card_payments(user):
+    result = ledger.spending_summary(user, group_by="subcategory")
     groups = {g["group"] for g in result["groups"]}
-    assert "TRANSFER_OUT" not in groups and "LOAN_PAYMENTS" not in groups
+    assert not groups & {"TRANSFER_OUT_SAVINGS", "TRANSFER_OUT_ACCOUNT_TRANSFER",
+                         "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"}
     assert result["not_counted_as_spending"] > 0
+
+
+def test_zelle_to_people_counts_as_spending(user):
+    result = ledger.spending_summary(user, group_by="subcategory")
+    zelle = next(g for g in result["groups"] if g["group"] == "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS")
+    assert zelle["total"] == result["sent_through_apps"] == round(64.20 + 38.75 + 120 + 22.40 + 55 + 17.25, 2)
+    assert result["received_through_apps"] == round(FACTS["zelle_back"] + 60, 2)
+
+
+def test_unusual_flags_only_the_mislabelled_tuition(user):
+    flagged = [user["transactions"][i] for i in ledger.unusual(user)]
+    assert [(t["merchant"], t["amount"]) for t in flagged] == [("Columbia Gas", FACTS["tuition"])]
+    row = ledger.search_transactions(user, terms=["columbia gas"])["transactions"][0]
+    assert "label may be wrong" in row["unusual"]
 
 
 def test_summary_by_month_adds_up(user):
@@ -146,3 +161,10 @@ def test_injection_text_reaches_the_model_only_as_data(user):
     row = ledger.search_transactions(user, terms=["zz gift"])["transactions"][0]
     # It arrives as a merchant name; the system prompt says such text is data.
     assert row["merchant"] == INJECTION_LINE and row["amount"] == 23.10
+
+
+def test_search_marks_card_payments_and_savings_transfers_as_not_spending(user):
+    rows = ledger.search_transactions(user, terms=["autopay"], direction="out")["transactions"]
+    assert rows and all("not_spending" in r for r in rows)
+    netflix = ledger.search_transactions(user, terms=["netflix"])["transactions"]
+    assert netflix and not any("not_spending" in r for r in netflix)

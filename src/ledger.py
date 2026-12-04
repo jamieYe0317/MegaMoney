@@ -118,6 +118,8 @@ def _view(t: dict, names: dict, flags: dict | None = None) -> dict:
         row["bank_line"] = t["description"][:90]
     if t["pending"]:
         row["pending"] = True
+    if t["amount"] > 0 and moved(t):
+        row["not_spending"] = "money moved between the user's own accounts or to a card bill"
     if t.get("corrected_from"):
         was = t["corrected_from"]
         row["corrected_by_user"] = f"was {was['merchant']}, {was['category']}"
