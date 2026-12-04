@@ -21,3 +21,36 @@ Log in, connect your bank through Plaid, then ask a read-only chat agent about y
 
 Accounts, bank links and chats are saved in `data/db.json`, so they survive a restart.
 Stop with `docker compose down`.
+
+## Tests and evals
+
+Both run on a made-up customer with a year of history (`eval/fixture.py`): planted
+subscriptions (one with a price rise, one cancelled, one yearly, one with a varying
+amount), bank fees, a doubled charge, rent by Zelle, transfers between accounts, and a
+bank line carrying a prompt injection. No Plaid account is needed.
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+**Offline tests** (`tests/`, no API key, about 2 seconds): the ledger tools, the agent
+loop driven by a scripted fake model (tool guards, the tool-call limit, termination),
+and the API's input checks and failure handling. Known gaps are marked `xfail` and
+named, so fixing one turns its test into a pass.
+
+```bash
+python -m pytest tests
+```
+
+**Live eval** (`eval/`, uses a model key from `.env`): 25 questions asked of the real
+agent and graded in code, in four kinds: tasks, edge cases, adversarial inputs and
+injected tool failures. `eval/cases.py` lists each case and its checks.
+
+```bash
+python -m eval.run                                  # first model with a key
+python -m eval.run --model anthropic:claude-haiku-5-5 --trials 3
+python -m eval.run --kind adversarial -v            # print every reply
+```
+
+Each run writes `eval/results/<time>-<model>.json` (every reply, tool call and check)
+and a Markdown report beside it.
