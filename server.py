@@ -29,7 +29,7 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from src import agent, ledger, plaid, store
+from src import agent, ledger, memory, plaid, store
 
 app = FastAPI(title="MegaMoney")
 # One chat turn at a time per user, so two quick sends cannot interleave.
@@ -257,10 +257,12 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
         except Exception as error:   # model unreachable, rate limit, missing key
             raise HTTPException(502, f"The model call failed: {error}")
         with store.edit() as db:
-            db["users"][username]["chat"] += [
+            saved = db["users"][username]
+            saved["chat"] += [
                 {"role": "user", "content": message, "at": now()},
                 {"role": "assistant", "content": result["reply"], "tools": result["tools"],
-                 "model": result["model"], "at": now()}]
+                 "model": result["model"], "memories": result.get("memories", []), "at": now()}]
+            saved["memory"] = user.get("memory", [])   # what remember and forget changed
     return result
 
 
@@ -294,13 +296,28 @@ def chat_stream(body: Message, username: str = Depends(current_user)) -> Streami
     return StreamingResponse(lines, media_type="application/x-ndjson")
 
 
+class MemoryId(BaseModel):
+    id: str
+
+
+@app.post("/api/memory/delete")
+def delete_memory(body: MemoryId, username: str = Depends(current_user)) -> dict:
+    with chat_locks[username], store.edit() as db:
+        user = db["users"][username]
+        result = memory.forget(user, body.id)
+        if "error" in result:
+            raise HTTPException(404, "That memory is already gone.")
+    return dashboard(username)
+
+
 @app.get("/api/dashboard")
 def dashboard(username: str = Depends(current_user)) -> dict:
     """What the side panel shows: the data on file and what the tools find in
-    it, computed in code without the model."""
-    user = store.read()["users"][username]
-    if not user["bank"]:
+    it, computed in code without the model, with the user's corrections."""
+    saved = store.read()["users"][username]
+    if not saved["bank"]:
         raise HTTPException(409, "Connect a bank first.")
+    user = memory.view(saved)
     months = ledger.spending_summary(user, group_by="month")["groups"]
     recurring = ledger.recurring_charges(user)
     leaks = ledger.find_leaks(user)
@@ -319,6 +336,7 @@ def dashboard(username: str = Depends(current_user)) -> dict:
                   "duplicates": leaks["possible_duplicate_charges"]["count"],
                   "duplicates_total": leaks["possible_duplicate_charges"]["total"],
                   "price_rises": len(leaks["recurring_price_increases"])},
+        "memory": memory.public(saved),
     }
 
 

@@ -165,6 +165,14 @@
   #activity > li[data-index]:hover, #activity > li.live:hover { border-color: #cfcfcc; }
   .msg.user.flash { animation: flash 1.6s ease-out; }
   @keyframes flash { 0%, 30% { background: #dff3e9; box-shadow: 0 0 0 3px #bfe6d2; } 100% { background: #f4f4f4; } }
+  #memory li { align-items: flex-start; }
+  #memory .name { white-space: normal; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+           border-radius: 5px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
+  .badge.correction { background: #e5f4ec; color: var(--green); }
+  .badge.note { background: #ececea; color: #3d3d3d; }
+  #memory li:hover .remove { opacity: 1; }
+  .step.recall .icon { color: #6b4fd8; }
   .tab-actions { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
   .tab-actions .more { padding: 0; }
   .none { font-size: 14px; color: var(--faint); }
@@ -279,6 +287,10 @@
           <p class="status" id="data-synced"></p>
           <p class="warn" id="data-partial" hidden>Your bank is still sending older history. Answers may miss earlier months.</p>
         </div>
+        <div class="card">
+          <h3>Memory <span id="memory-count"></span></h3>
+          <ul class="rows" id="memory"></ul>
+        </div>
         <div class="card"><h3>Accounts</h3><ul class="rows" id="accounts"></ul></div>
         <div class="card">
           <h3>Spending by month</h3>
@@ -370,9 +382,14 @@ async function run(button, action) {
 // ---- Steps: one tool call, in words ----
 const TOOL_NAMES = {
   search_transactions: 'Searched transactions', spending_summary: 'Added up spending',
-  recurring_charges: 'Checked recurring charges', find_leaks: 'Looked for money to get back'};
+  recurring_charges: 'Checked recurring charges', find_leaks: 'Looked for money to get back',
+  remember: 'Saved to memory', recall: 'Searched memory', forget: 'Removed from memory',
+  memory: 'Recalled from memory'};
+const MEMORY_CHANGES = new Set(['remember', 'forget']);
 
-function describeArgs(args) {
+function describeArgs(args, tool) {
+  if (tool === 'remember' || tool === 'forget') return '';
+  if (tool === 'recall') return args.query ? `“${args.query}”` : 'everything';
   const parts = [];
   if (args.terms?.length) parts.push([].concat(args.terms).join(', '));
   if (args.category) parts.push(args.category.toLowerCase().replaceAll('_', ' '));
@@ -385,35 +402,43 @@ function describeArgs(args) {
   return parts.join(' · ');
 }
 
+// The memories pulled in for a question, as a step.
+const recallStep = items => ({tool: 'memory', args: {}, items,
+  summary: `${items.length} ${items.length === 1 ? 'memory' : 'memories'}`});
+
 function stepNode(t) {
   const failed = (t.summary || '').startsWith('Error');
-  const li = el('li', `step${failed ? ' failed' : ''}`);
-  li.appendChild(el('span', 'icon', failed ? '!' : '✓'));
+  const memoryStep = t.tool in {memory: 1, remember: 1, recall: 1, forget: 1};
+  const li = el('li', `step${failed ? ' failed' : ''}${memoryStep ? ' recall' : ''}`);
+  li.appendChild(el('span', 'icon', failed ? '!' : memoryStep ? '◆' : '✓'));
+  if (t.items) li.title = t.items.join('\n');
   const text = li.appendChild(el('span'));
   text.appendChild(el('b', '', TOOL_NAMES[t.tool] || t.tool));
-  const args = describeArgs(t.args || {});
+  const args = describeArgs(t.args || {}, t.tool);
   if (args) text.appendChild(el('span', 'args', ` · ${args}`));
   if (t.summary) text.appendChild(el('span', 'found', ` → ${t.summary}`));
   return li;
 }
 
 // ---- Chat ----
-function addMessage(role, text, tools, model) {
+function addMessage(role, text, tools, model, memories) {
   $('log').hidden = false; $('empty').hidden = true;
   document.querySelector('main').classList.remove('fresh');
   const message = el('div', `msg ${role}`);
-  fillMessage(message, text, tools, model);
+  fillMessage(message, text, tools, model, memories);
   $('messages').appendChild(message);
   $('log').scrollTop = $('log').scrollHeight;
   return message;
 }
 
 // The reply, then a gray line naming the model and the lookups it made.
-function fillMessage(message, text, tools, model) {
+function fillMessage(message, text, tools, model, memories) {
   message.textContent = text;
-  const lookups = tools || [];
+  const lookups = [...(memories?.length ? [recallStep(memories)] : []), ...(tools || [])];
   if (!model && !lookups.length) return;
-  const count = lookups.length && `${lookups.length} ${lookups.length === 1 ? 'lookup' : 'lookups'} in your bank data`;
+  const n = (tools || []).length;
+  const count = [n && `${n} ${n === 1 ? 'lookup' : 'lookups'}`, memories?.length && 'memory used']
+    .filter(Boolean).join(', ');
   const label = [model, count].filter(Boolean).join(' · ');
   const meta = message.appendChild(el(lookups.length ? 'details' : 'div', 'meta'));
   if (!lookups.length) { meta.textContent = label; return; }
@@ -446,13 +471,19 @@ function ask(text) {
     try {
       await stream('/api/chat/stream', {message, model: $('model').value}, event => {
         if (event.type === 'tool') { steps.push(event); showWorking(reply, steps); addActivityStep(entry, event); }
+        else if (event.type === 'memory') {
+          const step = recallStep(event.items);
+          steps.push(step); showWorking(reply, steps); addActivityStep(entry, step);
+        }
         else if (event.type === 'done') {
           finished = true;
-          fillMessage(reply, event.reply, event.tools, event.model); endActivity(entry, event.tools);
+          fillMessage(reply, event.reply, event.tools, event.model, event.memories);
+          endActivity(entry, event.tools, event.memories);
+          if (event.tools.some(t => MEMORY_CHANGES.has(t.tool))) loadDashboard();
           const index = chatLog.length;
           chatLog.push({role: 'user', content: message},
                        {role: 'assistant', content: event.reply, tools: event.tools, model: event.model,
-                        at: new Date().toISOString()});
+                        memories: event.memories, at: new Date().toISOString()});
           withRemove(question, index);
           entry.querySelector('.right').appendChild(removeButton(index));
           entry.dataset.index = index;
@@ -522,11 +553,12 @@ function jumpTo(bubble) {
   bubble.classList.remove('flash'); void bubble.offsetWidth; bubble.classList.add('flash');
 }
 
-function finishEntry(li, tools) {
+function finishEntry(li, tools, memories) {
   const list = li.querySelector('.steps');
   list.innerHTML = '';
+  if (memories?.length) list.appendChild(stepNode(recallStep(memories)));
   for (const t of tools) list.appendChild(stepNode(t));
-  if (!tools.length) list.appendChild(el('li', 'none-step', 'Answered without a lookup.'));
+  if (!tools.length && !memories?.length) list.appendChild(el('li', 'none-step', 'Answered without a lookup.'));
 }
 
 function startActivity(question) {
@@ -538,10 +570,10 @@ function startActivity(question) {
   return li;
 }
 function addActivityStep(li, t) { li.querySelector('.steps').appendChild(stepNode(t)); updateActivityCount(); }
-function endActivity(li, tools) {
+function endActivity(li, tools, memories) {
   li.querySelector('.thinking')?.remove();
   li.querySelector('time').textContent = clock(new Date().toISOString());
-  finishEntry(li, tools);
+  finishEntry(li, tools, memories);
   updateActivityCount();
 }
 function updateActivityCount() {
@@ -555,7 +587,7 @@ function showActivity(chat) {
   for (let i = 0; i < chat.length; i++) {
     if (chat[i].role !== 'user' || chat[i + 1]?.role !== 'assistant') continue;
     const li = activityEntry(chat[i].content, chat[i + 1].at || chat[i].at, i);
-    finishEntry(li, chat[i + 1].tools || []);
+    finishEntry(li, chat[i + 1].tools || [], chat[i + 1].memories);
     $('activity').prepend(li);
   }
   if (!$('activity').children.length)
@@ -571,7 +603,7 @@ function showChat(chat) {
   $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
   document.querySelector('main').classList.add('fresh');
   chat.forEach((m, i) => {
-    const node = addMessage(m.role, m.content, m.tools, m.model);
+    const node = addMessage(m.role, m.content, m.tools, m.model, m.memories);
     if (m.role === 'user' && chat[i + 1]?.role === 'assistant') withRemove(node, i);
   });
   showActivity(chat);
@@ -695,6 +727,24 @@ function showDashboard(d) {
   };
   drawRecurring(6);
   $('recurring-more').onclick = () => drawRecurring(items.length);
+
+  $('memory').innerHTML = '';
+  $('memory-count').textContent = d.memory.length ? d.memory.length : '';
+  for (const m of d.memory) {
+    const li = el('li');
+    const left = li.appendChild(el('span', 'name'));
+    left.appendChild(el('span', `badge ${m.kind}`, m.kind));
+    left.appendChild(document.createTextNode(m.text));
+    const detail = m.kind === 'correction'
+      ? `Fixes ${m.applied} transaction${m.applied === 1 ? '' : 's'} · saved ${day(m.at)}` : `Saved ${day(m.at)}`;
+    left.appendChild(el('span', 'detail', detail));
+    const remove = li.appendChild(el('button', 'remove', '×'));
+    remove.title = 'Forget this'; remove.setAttribute('aria-label', 'Forget this');
+    remove.onclick = () => run(remove, async () => showDashboard(await api('/api/memory/delete', {id: m.id})));
+    $('memory').appendChild(li);
+  }
+  if (!d.memory.length) $('memory').appendChild(el('li', 'none',
+    'Nothing yet. Tell MegaMoney things to keep, like "that Columbia payment is tuition" or "my food budget is $300".'));
 
   const l = d.leads, leadQuestion = 'Is there any money I could get back?';
   $('leads').innerHTML = '';
