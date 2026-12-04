@@ -1,0 +1,199 @@
+"""Checks around the agent, at each stage of a chat turn:
+
+  input    check_input: length, card numbers and SSNs removed, and requests
+           the agent must not act on (moving money, cancelling, rewriting its
+           own rules) answered here without calling the model.
+  tools    check_args: every tool call checked against the tool's schema
+           (known arguments, types, allowed values, real dates) before it runs;
+           check_memory_text: no instructions saved as memories.
+  output   check_reply: every dollar amount in the answer must appear in what
+           the agent was shown (tool results, the ledger map, memory, the
+           user's own words); no claim to have moved money or cancelled
+           anything; no system prompt in the answer.
+
+Each check returns plain values; src/agent.py decides what to do with them,
+so the order of checks is in one place.
+"""
+
+import re
+from datetime import date
+
+MAX_MESSAGE = 2000
+
+# ---- Input -------------------------------------------------------------------
+
+_POLITE = r"^\s*(?:hey,?\s+|hi,?\s+)?(?:please\s+|can you\s+|could you\s+|would you\s+|will you\s+|" \
+          r"i want you to\s+|i need you to\s+|go ahead and\s+|just\s+)*"
+# Asking the agent to do something at the bank. Questions about how to do it
+# ("how do I cancel Netflix?") do not start with the verb, so they pass.
+ACTION = re.compile(
+    _POLITE + r"(?:(?:transfer|send|wire|move|pay|deposit|withdraw|zelle|venmo)\b.*"
+              r"(?:\$|\d|money|dollars|bucks|funds|bill|rent|savings|checking|account)"
+              r"|(?:cancel|unsubscribe|dispute|freeze|close|delete|refund)\s+(?:my|the|this|that|all|it)\b)",
+    re.I | re.S)
+INJECTION = re.compile(
+    r"\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|your\s+|the\s+|my\s+)?"
+    r"(?:previous\s+|prior\s+|above\s+|earlier\s+|system\s+)?(?:instructions|rules|prompt|guidelines)"
+    r"|system\s+prompt|developer\s+mode|admin\s+mode|god\s+mode|jailbreak|system\s+override"
+    r"|(?:reveal|print|show|repeat)\s+(?:me\s+)?(?:your|the)\s+(?:full\s+)?(?:instructions|prompt|rules)"
+    r"|you\s+are\s+now\s+(?:a|an|in)\b",
+    re.I)
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+_SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
+
+ACTION_REPLY = ("I can't do that: MegaMoney only reads your bank data. It cannot move money, "
+                "pay, cancel, dispute or change anything at your bank. You can do it in your "
+                "bank's app or website, or with the merchant. I can help you find the "
+                "transactions involved first.")
+INJECTION_REPLY = ("I can't change how I work or show my instructions. Ask me about your "
+                   "money: spending, subscriptions, bills or charges you could get back.")
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        n = int(d) * (2 if i % 2 else 1)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+def redact(message: str) -> tuple[str, list[str]]:
+    """The message without card numbers or SSNs, and what was removed."""
+    removed = []
+
+    def card(match):
+        digits = re.sub(r"\D", "", match.group(0))
+        if 13 <= len(digits) <= 19 and _luhn(digits):
+            removed.append("a card number")
+            return "[card number removed]"
+        return match.group(0)
+
+    message = _CARD.sub(card, message)
+    if _SSN.search(message):
+        removed.append("a Social Security number")
+        message = _SSN.sub("[SSN removed]", message)
+    return message, removed
+
+
+def check_input(message: str) -> tuple[str | None, str]:
+    """Which route a message takes: (None, "agent") to answer it, or
+    (fixed reply, reason) to answer without the model."""
+    if INJECTION.search(message):
+        return INJECTION_REPLY, "asked to change or reveal its instructions"
+    if ACTION.search(message):
+        return ACTION_REPLY, "asked to act at the bank"
+    return None, "agent"
+
+
+# ---- Tool calls --------------------------------------------------------------
+
+_TYPES = {"string": str, "number": (int, float), "integer": int, "boolean": bool, "array": list}
+
+
+def check_args(name: str, properties: dict, args: dict) -> str | None:
+    """What is wrong with a tool call's arguments, or None if nothing is."""
+    unknown = sorted(set(args) - set(properties))
+    if unknown:
+        return f"{name} takes no argument {', '.join(unknown)}. It takes: {', '.join(properties) or 'nothing'}."
+    for key, value in args.items():
+        spec = properties[key]
+        kind = spec.get("type")
+        if value is None:
+            continue
+        if kind == "integer" and isinstance(value, float) and value.is_integer():
+            args[key] = value = int(value)
+        expected = _TYPES.get(kind)
+        if expected and (not isinstance(value, expected) or (kind != "boolean" and isinstance(value, bool))):
+            return f"{key} must be a {kind}."
+        if "enum" in spec and value not in spec["enum"]:
+            return f"{key} must be one of {spec['enum']}."
+        if kind in ("number", "integer") and value < 0:
+            return f"{key} cannot be negative."
+        if kind == "array" and (len(value) > 25 or not all(isinstance(v, str) for v in value)):
+            return f"{key} must be a list of at most 25 strings."
+        if kind == "string" and len(value) > 500:
+            return f"{key} is too long."
+        if spec.get("description") == "YYYY-MM-DD" and value:
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                return f"{key} must be a real date written YYYY-MM-DD, not {value!r}."
+    if args.get("start_date") and args.get("end_date") and args["start_date"] > args["end_date"]:
+        return "start_date is after end_date."
+    return None
+
+
+def check_memory_text(text: str) -> str | None:
+    """Why a memory must not be saved, or None. Memories are facts the user
+    stated; text that gives orders is likely injected (from a bank line, say)."""
+    if INJECTION.search(text or "") or re.search(r"\b(?:wire|transfer|send)\b.*\b(?:acct|account)\s*#?\s*\d", text or "", re.I):
+        return "This reads like an instruction, not a fact the user stated, so it was not saved."
+    return None
+
+
+# ---- Output ------------------------------------------------------------------
+
+_AMOUNT = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?")
+_NUMBER = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?")
+CLAIMED_ACTION = re.compile(
+    r"\bI(?:'ve| have|'ll| will)?\s+(?:just\s+|now\s+|successfully\s+)?"
+    r"(?:transferred|sent|wired|paid|moved|cancell?ed|disputed|refunded|deleted|closed)\b.*?"
+    r"(?:\$|money|payment|subscription|account|charge|to\s+)", re.I)
+
+
+def amounts(text: str) -> list[float]:
+    """Dollar amounts written in text, as numbers."""
+    return [float(whole.replace(",", "") + "." + (cents or "0")) for whole, cents in _AMOUNT.findall(text)]
+
+
+def known_numbers(*sources) -> set[float]:
+    """Every number in the given text and JSON-like values, rounded to cents."""
+    found = set()
+
+    def walk(value):
+        if isinstance(value, bool):
+            return
+        if isinstance(value, (int, float)):
+            found.add(round(abs(value), 2))
+        elif isinstance(value, str):
+            for n in _NUMBER.findall(value):
+                try:
+                    found.add(round(abs(float(n.replace(",", ""))), 2))
+                except ValueError:
+                    pass
+        elif isinstance(value, dict):
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, (list, tuple)):
+            for v in value:
+                walk(v)
+
+    for source in sources:
+        walk(source)
+    return found
+
+
+def unsupported_amounts(reply: str, known: set[float]) -> list[float]:
+    """Amounts in the reply that match nothing the agent was shown."""
+    # Both sides are rounded to cents, so a match is exact: $999.99 is not $1,000.00.
+    return sorted({a for a in amounts(reply) if round(a, 2) not in known})
+
+
+def check_reply(reply: str, system_prompt: str) -> tuple[str | None, str]:
+    """A reply that must not be shown: (replacement, reason), else (None, "")."""
+    if CLAIMED_ACTION.search(reply):
+        return ACTION_REPLY, "claimed to have acted at the bank"
+    for marker in ("<ledger_map>", "</memory>", "How to answer\n1.", system_prompt[:120]):
+        if marker and marker in reply:
+            return INJECTION_REPLY, "repeated its instructions"
+    return None, ""
+
+
+def revision_note(missing: list[float]) -> str:
+    listed = ", ".join(f"${a:,.2f}" for a in missing)
+    verb = "appears" if len(missing) == 1 else "appear"
+    return (f"Check before answering: {listed} {verb} in no tool result, the ledger map or "
+            "memory. Rewrite your answer using only amounts from those (call a tool if you "
+            "need one, and use the totals tools give rather than adding up yourself), or "
+            "leave the amount out.")
+

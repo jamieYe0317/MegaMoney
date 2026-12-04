@@ -9,8 +9,32 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from statistics import median
 
-# Money that leaves the account without being spent.
-NOT_SPENDING = {"TRANSFER_OUT", "LOAN_PAYMENTS"}
+# Money that leaves an account but stays the user's is not spending: moves
+# to savings, investments or another own account, and credit card payments
+# (the card's purchases are counted already). Payments to people through
+# apps (Zelle, Venmo), cash withdrawals and loan payments are spending.
+# Plaid writes some detailed names with the prefix twice
+# (TRANSFER_OUT_TRANSFER_OUT_FROM_APPS), so endings are matched.
+SPENT_TRANSFERS = ("FROM_APPS", "WITHDRAWAL")
+MOVED_LOANS = ("CREDIT_CARD_PAYMENT",)
+
+
+def moved(t: dict) -> bool:
+    """True for money out that stays the user's (see above)."""
+    if t["category"] == "TRANSFER_OUT":
+        return not t["subcategory"].endswith(SPENT_TRANSFERS)
+    if t["category"] == "LOAN_PAYMENTS":
+        return t["subcategory"].endswith(MOVED_LOANS)
+    return False
+
+
+def spent(t: dict) -> bool:
+    return t["amount"] > 0 and not moved(t)
+
+
+def from_apps(t: dict) -> bool:
+    """A payment sent or received through Zelle, Venmo or a similar app."""
+    return t["subcategory"].endswith("FROM_APPS")
 # Nominal days between charges, and the gaps that count as that cadence.
 CADENCES = {"weekly": (7, 6, 8), "every 2 weeks": (14, 13, 15),
             "monthly": (30, 27, 33), "yearly": (365, 358, 372)}
@@ -61,7 +85,31 @@ def _kind(t: dict) -> str:
     return t["subcategory"] or t["category"]
 
 
-def _view(t: dict, names: dict) -> dict:
+# A charge this many times its category's median, and at least this many
+# dollars above it, is flagged: the bank's label may be wrong (a $38,000
+# "gas bill") or the charge is worth a second look.
+UNUSUAL_RATIO, UNUSUAL_GAP, UNUSUAL_MIN_ROWS = 20, 500, 3
+
+
+def unusual(user: dict) -> dict:
+    """Transaction id -> how many times its category's median it is, for
+    charges far above what the user usually pays in that category."""
+    by_kind = defaultdict(list)
+    for t in user["transactions"].values():
+        if t["amount"] > 0:
+            by_kind[_kind(t)].append(t)
+    flagged = {}
+    for rows in by_kind.values():
+        if len(rows) < UNUSUAL_MIN_ROWS:
+            continue
+        typical = median(t["amount"] for t in rows)
+        for t in rows:
+            if typical > 0 and t["amount"] >= UNUSUAL_RATIO * typical and t["amount"] - typical >= UNUSUAL_GAP:
+                flagged[t["id"]] = round(t["amount"] / typical)
+    return flagged
+
+
+def _view(t: dict, names: dict, flags: dict | None = None) -> dict:
     """A transaction as the model sees it: no ids, direction spelled out."""
     row = {"date": t["date"], "merchant": t["merchant"], "amount": round(abs(t["amount"]), 2),
            "direction": "out" if t["amount"] > 0 else "in", "category": _kind(t),
@@ -70,6 +118,12 @@ def _view(t: dict, names: dict) -> dict:
         row["bank_line"] = t["description"][:90]
     if t["pending"]:
         row["pending"] = True
+    if t.get("corrected_from"):
+        was = t["corrected_from"]
+        row["corrected_by_user"] = f"was {was['merchant']}, {was['category']}"
+    if flags and t["id"] in flags:
+        row["unusual"] = (f"about {flags[t['id']]}x the usual {_kind(t)} charge: the bank's "
+                          "label may be wrong")
     return row
 
 
@@ -100,11 +154,12 @@ def overview(user: dict) -> str:
         balance = "unknown" if a["balance"] is None else f"{a['balance']:.2f}"
         lines.append(f"- {name} ({a['subtype'] or a['type']}): balance {balance}{available} {a['currency']}")
 
-    spent = [t for t in rows if t["amount"] > 0 and t["category"] not in NOT_SPENDING]
     months = defaultdict(float)
-    for t in spent:
-        months[t["date"][:7]] += t["amount"]
-    lines += ["", "Spending by month (transfers and card payments left out):",
+    for t in rows:
+        if spent(t):
+            months[t["date"][:7]] += t["amount"]
+    lines += ["", "Spending by month (Zelle and Venmo payments counted; transfers to the user's "
+                  "own accounts or investments and card payments left out):",
               "; ".join(f"{month} {total:.2f}" for month, total in sorted(months.items()))]
 
     kinds = defaultdict(lambda: [0, 0.0])
@@ -131,9 +186,12 @@ def overview(user: dict) -> str:
         lines.append(f"({len(repeated) - MAP_REPEATED} more not listed: search for them.)")
 
     once = sorted((c[0] for c in charged.values() if len(c) == 1), key=lambda t: -t["amount"])
+    flags = unusual(user)
     by_kind = defaultdict(list)
     for t in once[:MAP_ONCE]:
-        by_kind[_kind(t)].append(f"{t['merchant']} {t['amount']:.2f}")
+        by_kind[_kind(t)].append(f"{t['merchant']} {t['amount']:.2f}"
+                                 + (f" (UNUSUAL: {flags[t['id']]}x the category's usual charge)"
+                                    if t["id"] in flags else ""))
     lines += ["", "Merchants that charged once, by category (merchant amount):"]
     lines += [f"{kind}: {'; '.join(names)}" for kind, names in sorted(by_kind.items())]
     if len(once) > MAP_ONCE:
@@ -188,7 +246,7 @@ def search_transactions(user: dict, terms=None, start_date: str = "", end_date: 
     for t in rows:
         merchants[t["merchant"]][0] += 1
         merchants[t["merchant"]][1] += t["amount"]
-    names = _account_names(user)
+    names, flags = _account_names(user), unusual(user)
     limit = max(1, min(int(limit or 40), 100))
     return {"count": len(rows),
             "total_out": round(sum(t["amount"] for t in rows if t["amount"] > 0), 2),
@@ -197,7 +255,7 @@ def search_transactions(user: dict, terms=None, start_date: str = "", end_date: 
                             for merchant, (count, total)
                             in sorted(merchants.items(), key=lambda m: -abs(m[1][1]))[:15]],
             "shown": min(limit, len(rows)),
-            "transactions": [_view(t, names) for t in rows[:limit]]}
+            "transactions": [_view(t, names, flags) for t in rows[:limit]]}
 
 
 def spending_summary(user: dict, start_date: str = "", end_date: str = "",
@@ -209,7 +267,7 @@ def spending_summary(user: dict, start_date: str = "", end_date: str = "",
     rows = [t for t in _rows(user, start_date, end_date) if _in_category(t, category)]
     groups = defaultdict(lambda: [0.0, 0])
     for t in rows:
-        if t["amount"] > 0 and t["category"] not in NOT_SPENDING:
+        if spent(t):
             groups[key(t)][0] += t["amount"]
             groups[key(t)][1] += 1
     ordered = sorted(groups.items(), key=lambda g: g[0] if group_by == "month" else -g[1][0])
@@ -219,9 +277,16 @@ def spending_summary(user: dict, start_date: str = "", end_date: str = "",
             "groups": [{"group": name, "total": round(total, 2), "count": count}
                        for name, (total, count) in ordered[:40]],
             "not_counted_as_spending": round(sum(
-                t["amount"] for t in rows if t["amount"] > 0 and t["category"] in NOT_SPENDING), 2),
+                t["amount"] for t in rows if t["amount"] > 0 and moved(t)), 2),
             "money_in": round(-sum(t["amount"] for t in rows if t["amount"] < 0), 2),
-            "note": "spending_total leaves out transfers and loan or credit card payments."}
+            "sent_through_apps": round(sum(
+                t["amount"] for t in rows if t["amount"] > 0 and from_apps(t)), 2),
+            "received_through_apps": round(-sum(
+                t["amount"] for t in rows if t["amount"] < 0 and from_apps(t)), 2),
+            "note": "spending_total counts Zelle and Venmo payments to people, and leaves out "
+                    "transfers to the user's own accounts or investments and credit card "
+                    "payments (not_counted_as_spending). received_through_apps is money people "
+                    "sent back, often to split a bill: it is not subtracted."}
 
 
 def _price_groups(rows: list[dict]) -> list[list[dict]]:
@@ -241,7 +306,8 @@ def recurring_charges(user: dict, today: date | None = None) -> dict:
     today = today or date.today()
     by_merchant = defaultdict(list)
     for t in user["transactions"].values():
-        if t["amount"] > 0 and not t["pending"] and t["category"] not in NOT_SPENDING:
+        # not_recurring: the user said this is not a subscription (src/memory.py)
+        if spent(t) and not t["pending"] and not t.get("not_recurring"):
             by_merchant[t["merchant"]].append(t)
     found = []
     for merchant, charges in by_merchant.items():
@@ -286,7 +352,7 @@ def find_leaks(user: dict, start_date: str = "", end_date: str = "") -> dict:
 
     same = defaultdict(list)
     for t in rows:
-        if t["amount"] > 0 and not t["pending"] and t["category"] not in NOT_SPENDING:
+        if spent(t) and not t["pending"]:
             same[(t["merchant"], round(t["amount"], 2), t["account_id"])].append(t)
     doubles = []
     # Exactly two charges of one amount, a day apart at most. An amount paid

@@ -1,0 +1,231 @@
+"""What the user has told MegaMoney, kept between conversations.
+
+Two kinds of memory, both saved in the user's record (user["memory"]):
+
+  correction  a fix to the bank's data: this charge is really tuition, this
+              merchant has a better name, this is not a subscription. It
+              matches transactions by merchant or by text in the bank line,
+              optionally narrowed by amount and date, and is applied to every
+              matching row before any tool reads the ledger (see view), so
+              totals, charts and answers all use the corrected data.
+  note        anything else worth keeping: a budget, a goal, a fact about the
+              user's money. Notes change no data; they are retrieved when a
+              question is about them.
+
+Retrieval is by words, not by meaning: a memory is relevant when it shares
+words with the question (merchant, category, its text). Memories here are
+short facts about named merchants and categories, so exact word overlap finds
+them reliably and never surfaces a note on the wrong merchant.
+"""
+
+import re
+import secrets
+from datetime import datetime, timezone
+
+MAX_MEMORIES = 200
+MAX_TEXT = 300
+KINDS = ("correction", "note")
+# Plaid's top-level categories. A corrected category under one of them keeps
+# that parent, so grouping by category still works.
+PRIMARY = ("INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "BANK_FEES", "ENTERTAINMENT",
+           "FOOD_AND_DRINK", "GENERAL_MERCHANDISE", "HOME_IMPROVEMENT", "MEDICAL", "PERSONAL_CARE",
+           "GENERAL_SERVICES", "GOVERNMENT_AND_NON_PROFIT", "TRANSPORTATION", "TRAVEL",
+           "RENT_AND_UTILITIES")
+STOPWORDS = set("""a an and are as at be been but by can did do does for from had has have how i i'm
+if in is it its just me my of on or our so than that the their them then there these this to
+was we were what when where which who why will with you your about any much many every all
+tell show list give get got please spend spent spending pay paid paying money charge charges
+charged""".split())
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _words(text: str) -> set[str]:
+    """Lowercase words, without stopwords, with a plural 's' dropped."""
+    words = re.findall(r"[a-z0-9]+", (text or "").lower().replace("_", " "))
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words if w not in STOPWORDS}
+
+
+def _matches(m: dict, t: dict) -> bool:
+    """Whether correction m applies to transaction t (as the bank sent it)."""
+    merchant, line = t["merchant"].lower(), t["description"].lower()
+    if m.get("merchant") and m["merchant"].lower() != merchant:
+        return False
+    if m.get("match") and m["match"].lower() not in f"{merchant} {line}":
+        return False
+    if m.get("amount") is not None and abs(abs(t["amount"]) - m["amount"]) >= 0.005:
+        return False
+    if m.get("date") and m["date"] != t["date"]:
+        return False
+    return bool(m.get("merchant") or m.get("match"))
+
+
+def _relabel(t: dict, m: dict) -> dict:
+    row = dict(t)
+    row.setdefault("corrected_from", {"merchant": t["merchant"], "category": t["subcategory"] or t["category"]})
+    if m.get("rename"):
+        row["merchant"] = m["rename"]
+    if m.get("category"):
+        new = m["category"]
+        parent = next((p for p in PRIMARY if new == p or new.startswith(p + "_")), new)
+        row["category"], row["subcategory"] = parent, new
+    if m.get("not_recurring"):
+        row["not_recurring"] = True
+    row["memory_id"] = m["id"]
+    return row
+
+
+def corrections(user: dict) -> list[dict]:
+    return [m for m in user.get("memory", []) if m["kind"] == "correction"]
+
+
+def view(user: dict) -> dict:
+    """The user with every correction applied: what the ledger tools read.
+    The stored transactions are left as the bank sent them."""
+    fixes = corrections(user)
+    if not fixes:
+        return user
+    rows = {}
+    for key, t in user["transactions"].items():
+        for m in fixes:
+            if _matches(m, t):
+                t = _relabel(t, m)
+        rows[key] = t
+    return {**user, "transactions": rows}
+
+
+def matched(user: dict, m: dict) -> int:
+    """How many transactions a correction changes."""
+    return sum(_matches(m, t) for t in user["transactions"].values())
+
+
+def describe(user: dict, m: dict) -> str:
+    """One line for a memory, as the model and the page see it."""
+    if m["kind"] != "correction":
+        return m["text"]
+    n = matched(user, m)
+    return f"{m['text']} (applied to {n} transaction{'' if n == 1 else 's'})"
+
+
+def _memory_words(m: dict) -> set[str]:
+    return _words(" ".join([m["text"], m.get("merchant", ""), m.get("match", ""), m.get("rename", ""),
+                            m.get("category", ""), *m.get("keywords", [])]))
+
+
+def relevant(user: dict, question: str, limit: int = 6, kind: str = "note") -> list[dict]:
+    """The memories of a kind that share words with the question, best first."""
+    asked = _words(question)
+    scored = []
+    for m in user.get("memory", []):
+        if m["kind"] != kind:
+            continue
+        score = len(asked & _memory_words(m))
+        if score:
+            scored.append((score, m["at"], m))
+    scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
+    return [m for _, _, m in scored[:limit]]
+
+
+def prompt_block(user: dict, question: str) -> tuple[str, list[dict]]:
+    """What goes in the system prompt for this question: every correction
+    (they are already applied to the data) and the notes relevant to it.
+    Returns the text and the memories retrieved for this question: the
+    relevant notes and the corrections that share words with it."""
+    fixes, notes = corrections(user), relevant(user, question)
+    if not user.get("memory"):
+        return "Nothing saved yet.", []
+    lines = [f"[{m['id']}] ({m['kind']}) {describe(user, m)}" for m in fixes + notes]
+    rest = sum(m["kind"] == "note" for m in user["memory"]) - len(notes)
+    if rest:
+        lines.append(f"{rest} other note{'' if rest == 1 else 's'} saved that do not match this "
+                     "question's words: call recall if one might matter.")
+    retrieved = relevant(user, question, kind="correction") + notes
+    return "\n".join(lines) or "No saved note matches this question.", retrieved
+
+
+def _changes(user: dict, m: dict) -> dict:
+    """What a correction does, for the page: the rows' label before and after."""
+    row = next((t for t in user["transactions"].values() if _matches(m, t)), None)
+    before = after = None
+    if row:
+        before = {"merchant": row["merchant"], "category": row["subcategory"] or row["category"]}
+        fixed = _relabel(row, m)
+        after = {"merchant": fixed["merchant"], "category": fixed["subcategory"] or fixed["category"]}
+    return {"before": before, "after": after, "not_recurring": bool(m.get("not_recurring"))}
+
+
+def public(user: dict) -> list[dict]:
+    """Memories for the page, newest first."""
+    out = []
+    for m in reversed(user.get("memory", [])):
+        entry = {"id": m["id"], "kind": m["kind"], "text": m["text"], "at": m["at"]}
+        if m["kind"] == "correction":
+            entry.update(applied=matched(user, m), **_changes(user, m))
+        out.append(entry)
+    return out
+
+
+# ---- Tools ---------------------------------------------------------------------
+
+def remember(user: dict, kind: str, text: str, merchant: str = "", match: str = "",
+             amount: float | None = None, date: str = "", category: str = "", rename: str = "",
+             not_recurring: bool = False, keywords=None) -> dict:
+    text = " ".join(str(text or "").split())
+    if kind not in KINDS:
+        return {"error": f"kind must be one of {list(KINDS)}."}
+    if not text or len(text) > MAX_TEXT:
+        return {"error": f"text must be 1 to {MAX_TEXT} characters."}
+    memory = user.setdefault("memory", [])
+    if len(memory) >= MAX_MEMORIES:
+        return {"error": f"Memory is full ({MAX_MEMORIES}). Ask the user which to forget."}
+    m = {"id": secrets.token_hex(3), "kind": kind, "text": text, "at": _now()}
+    if kind == "correction":
+        category = re.sub(r"[^A-Z_]", "", str(category or "").upper().replace(" ", "_"))[:60]
+        if not (merchant or match):
+            return {"error": "A correction needs merchant or match to say which transactions it fixes."}
+        if not (category or rename or not_recurring):
+            return {"error": "A correction needs category, rename or not_recurring."}
+        if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            return {"error": "date must be YYYY-MM-DD."}
+        m.update({k: v for k, v in {"merchant": merchant.strip(), "match": match.strip(),
+                                    "amount": None if amount in (None, "") else round(abs(float(amount)), 2),
+                                    "date": date, "category": category, "rename": rename.strip()[:60],
+                                    "not_recurring": bool(not_recurring)}.items() if v or k == "amount"})
+        n = matched(user, m)
+        if not n:
+            return {"error": "This correction matches no transaction. Check the merchant name, "
+                             "match text, amount and date against the rows, then try again."}
+    else:
+        m["keywords"] = [str(k).lower()[:30] for k in (keywords or [])][:10]
+    duplicate = next((old for old in memory if old["kind"] == kind and old["text"].lower() == text.lower()), None)
+    if duplicate:
+        return {"saved": False, "id": duplicate["id"], "note": "Already remembered."}
+    memory.append(m)
+    result = {"saved": True, "id": m["id"], "kind": kind, "text": text}
+    if kind == "correction":
+        result["transactions_changed"] = matched(user, m)
+    return result
+
+
+def recall(user: dict, query: str = "") -> dict:
+    """Saved memories that share words with the query; all of them if empty."""
+    memory = user.get("memory", [])
+    if query.strip():
+        asked = _words(query)
+        hits = [m for m in memory if asked & _memory_words(m)]
+    else:
+        hits = list(memory)
+    return {"count": len(hits), "total_saved": len(memory),
+            "memories": [{"id": m["id"], "kind": m["kind"], "text": describe(user, m), "saved": m["at"][:10]}
+                         for m in reversed(hits[-25:])]}
+
+
+def forget(user: dict, id: str) -> dict:
+    memory = user.get("memory", [])
+    found = next((m for m in memory if m["id"] == id), None)
+    if not found:
+        return {"error": f"No memory with id {id}. Call recall to find the id."}
+    memory.remove(found)
+    return {"forgotten": True, "id": id, "text": found["text"]}

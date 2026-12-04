@@ -50,6 +50,10 @@ class Chat:
         text = "".join(block.text for block in response.content if block.type == "text")
         return text.strip(), calls
 
+    def revise(self, answer: str, note: str) -> None:
+        """Send the model a note on its answer (already in messages), for another try."""
+        self.messages.append({"role": "user", "content": note})
+
     def add_results(self, results: list[tuple[Call, dict]]) -> None:
         # All results go back in one user message.
         self.messages.append({"role": "user", "content": [
