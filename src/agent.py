@@ -155,9 +155,31 @@ def _run(user: dict, name: str, args: dict) -> dict:
         return {"error": str(error)}
 
 
-def respond(user: dict, message: str, model_id: str) -> dict:
+def describe(name: str, result: dict) -> str:
+    """One line on what a tool call found, for the activity log."""
+    if "error" in result:
+        return f"Error: {result['error']}"
+    def n(count: int, word: str) -> str:
+        return f"{count} {word}{'' if count == 1 else 's'}"
+    if name == "search_transactions":
+        found = n(result["count"], "transaction")
+        return found + (f", ${result['total_out']:,.2f} out" if result["total_out"] else "")
+    if name == "spending_summary":
+        return f"${result['spending_total']:,.2f} spent, {len(result['groups'])} groups"
+    if name == "recurring_charges":
+        return (f"{result['count']} recurring, "
+                f"${result['monthly_total_active']:,.2f} a month still active")
+    if name == "find_leaks":
+        return (f"{n(result['bank_fees']['count'], 'fee')}, "
+                f"{n(result['possible_duplicate_charges']['count'], 'possible duplicate')}, "
+                f"{n(len(result['recurring_price_increases']), 'price rise')}")
+    return "Done"
+
+
+def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
     """Answer one chat message with the chosen model. Returns the reply and
-    the tool calls made."""
+    the tool calls made. `on_event`, if given, is called with each tool call
+    as it finishes, so the page can show progress."""
     provider, _, model = model_id.partition(":")
     complete = user["bank"].get("status") == plaid.HISTORY_COMPLETE
     system = SYSTEM.format(today=date.today().isoformat(), institution=user["bank"]["institution"],
@@ -176,6 +198,9 @@ def respond(user: dict, message: str, model_id: str) -> dict:
                     "tools": used, "model": model}
         results = []
         for call in calls:
-            used.append({"tool": call.name, "args": call.args})
-            results.append((call, _run(user, call.name, call.args)))
+            result = _run(user, call.name, call.args)
+            used.append({"tool": call.name, "args": call.args, "summary": describe(call.name, result)})
+            results.append((call, result))
+            if on_event:
+                on_event({"type": "tool", **used[-1]})
         chat.add_results(results)

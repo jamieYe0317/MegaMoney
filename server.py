@@ -5,7 +5,9 @@ with the single web page served from the same port.
 """
 
 import hashlib
+import json
 import os
+import queue
 import re
 import secrets
 import threading
@@ -24,7 +26,7 @@ if (ROOT / ".env").exists():
             os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from src import agent, ledger, plaid, store
@@ -49,6 +51,10 @@ class Message(BaseModel):
 
 
 # ---- Login -----------------------------------------------------------------
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
 
 def hash_password(password: str, salt: str) -> str:
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1).hex()
@@ -132,6 +138,7 @@ def save_sync(username: str, changes: dict) -> None:
         user["bank"]["cursor"] = changes["cursor"]
         user["bank"]["status"] = changes["status"]
         user["bank"]["institution"] = bank["institution"] or "Your bank"
+        user["bank"]["synced_at"] = now()
 
 
 @app.post("/api/plaid/link_token")
@@ -152,7 +159,7 @@ def exchange(body: PublicToken, username: str = Depends(current_user)) -> dict:
         with store.edit() as db:
             db["users"][username]["bank"] = {
                 **item, "institution": "Your bank", "cursor": None,
-                "linked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                "linked_at": now()}
         save_sync(username, plaid.first_sync(item["access_token"]))
     except plaid.PlaidError as error:
         raise HTTPException(502, str(error))
@@ -192,8 +199,8 @@ def history(username: str = Depends(current_user)) -> list[dict]:
     return store.read()["users"][username]["chat"]
 
 
-@app.post("/api/chat")
-def chat(body: Message, username: str = Depends(current_user)) -> dict:
+def checked_message(body: Message) -> tuple[str, str]:
+    """The question and model id, or the HTTP error that says what is wrong."""
     message = body.message.strip()
     if not message:
         raise HTTPException(400, "Type a question.")
@@ -203,6 +210,11 @@ def chat(body: Message, username: str = Depends(current_user)) -> dict:
     model = body.model or models[0]
     if model not in models:
         raise HTTPException(400, "That model is not available.")
+    return message, model
+
+
+def answer(username: str, message: str, model: str, on_event=None) -> dict:
+    """Run one chat turn and save it. Raises HTTPException for the user to see."""
     with chat_locks[username]:
         user = store.read()["users"][username]
         if not user["bank"]:
@@ -215,15 +227,73 @@ def chat(body: Message, username: str = Depends(current_user)) -> dict:
             except plaid.PlaidError:
                 pass   # answer from what is on file; the prompt says it is partial
         try:
-            result = agent.respond(user, message, model)
+            result = agent.respond(user, message, model, on_event)
         except Exception as error:   # model unreachable, rate limit, missing key
             raise HTTPException(502, f"The model call failed: {error}")
         with store.edit() as db:
             db["users"][username]["chat"] += [
-                {"role": "user", "content": message},
+                {"role": "user", "content": message, "at": now()},
                 {"role": "assistant", "content": result["reply"], "tools": result["tools"],
-                 "model": result["model"]}]
+                 "model": result["model"], "at": now()}]
     return result
+
+
+@app.post("/api/chat")
+def chat(body: Message, username: str = Depends(current_user)) -> dict:
+    return answer(username, *checked_message(body))
+
+
+@app.post("/api/chat/stream")
+def chat_stream(body: Message, username: str = Depends(current_user)) -> StreamingResponse:
+    """The same turn as /api/chat, sent as it happens: one JSON object per
+    line, a {"type": "tool"} for each lookup, then {"type": "done"} with the
+    reply, or {"type": "error"}."""
+    message, model = checked_message(body)
+    if not store.read()["users"][username]["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    events: queue.Queue = queue.Queue()
+
+    def work():
+        try:
+            events.put({"type": "done", **answer(username, message, model, events.put)})
+        except HTTPException as error:
+            events.put({"type": "error", "detail": error.detail})
+        except Exception as error:   # never leave the page waiting
+            events.put({"type": "error", "detail": f"Something went wrong: {error}"})
+        finally:
+            events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+    lines = (json.dumps(event) + "\n" for event in iter(events.get, None))
+    return StreamingResponse(lines, media_type="application/x-ndjson")
+
+
+@app.get("/api/dashboard")
+def dashboard(username: str = Depends(current_user)) -> dict:
+    """What the side panel shows: the data on file and what the tools find in
+    it, computed in code without the model."""
+    user = store.read()["users"][username]
+    if not user["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    months = ledger.spending_summary(user, group_by="month")["groups"]
+    recurring = ledger.recurring_charges(user)
+    leaks = ledger.find_leaks(user)
+    return {
+        "bank": {"institution": user["bank"]["institution"], "linked_at": user["bank"]["linked_at"],
+                 "synced_at": user["bank"].get("synced_at"),
+                 "complete": user["bank"].get("status") == plaid.HISTORY_COMPLETE,
+                 **ledger.coverage(user)},
+        "accounts": ledger.list_accounts(user)["accounts"],
+        "months": [{"month": g["group"], "total": g["total"]} for g in months[-6:]],
+        "recurring": {"monthly_total": recurring["monthly_total_active"],
+                      "items": [{k: r[k] for k in ("merchant", "amount", "cadence", "monthly_cost",
+                                                   "next_expected", "price_change")}
+                                for r in recurring["recurring"] if r["still_active"]]},
+        "leads": {"fees": leaks["bank_fees"]["count"], "fees_total": leaks["bank_fees"]["total"],
+                  "duplicates": leaks["possible_duplicate_charges"]["count"],
+                  "duplicates_total": leaks["possible_duplicate_charges"]["total"],
+                  "price_rises": len(leaks["recurring_price_increases"])},
+    }
 
 
 @app.get("/")

@@ -10,6 +10,8 @@
   button { font: inherit; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   [hidden] { display: none !important; }
+  :root { --line: #ececec; --muted: #6b6b6b; --faint: #9a9a9a; --soft: #f6f6f5;
+          --green: #0a7d4f; --amber: #a15c00; --amber-bg: #fff6e8; }
 
   /* Login and connect screens: one centered column */
   .center { min-height: 100%; display: flex; flex-direction: column; align-items: center;
@@ -23,22 +25,37 @@
   .link { background: none; border: 0; color: #5d5d5d; text-decoration: underline; padding: 0; }
   .signed { position: fixed; top: 14px; right: 18px; font-size: 14px; color: #5d5d5d; }
 
-  /* Chat screen: top bar and conversation */
+  /* Chat screen: top bar, then the conversation and the side panel */
   #chat { height: 100%; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; font-size: 14px; color: #5d5d5d; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; font-size: 14px; color: #5d5d5d;
+           border-bottom: 1px solid var(--line); }
   .brand { font-size: 17px; font-weight: 600; color: #0d0d0d; }
   .spacer { flex: 1; }
+  .pill { background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px;
+          font-size: 13px; color: #0d0d0d; }
+  .pill[aria-pressed="true"] { background: #0d0d0d; color: #fff; border-color: #0d0d0d; }
+  .layout { flex: 1; min-height: 0; display: flex; }
 
-  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   #log { flex: 1; overflow-y: auto; padding: 24px 16px 8px; }
   .col { max-width: 768px; margin: 0 auto; width: 100%; }
   .msg { margin: 0 0 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { margin-left: auto; width: fit-content; max-width: 70%; background: #f4f4f4;
               border-radius: 18px; padding: 10px 16px; }
-  .meta { margin-top: 8px; font-size: 12px; color: #8f8f8f; white-space: normal; }
+  .meta { margin-top: 8px; font-size: 12px; color: var(--faint); white-space: normal; }
   .meta summary { cursor: pointer; width: fit-content; }
-  .meta code { display: block; margin-top: 4px; font-size: 12px; }
-  .dots::after { content: "●"; animation: pulse 1s infinite; }
+  .meta .step { margin-top: 6px; }
+
+  /* Steps: shown live under a reply while the agent works, and in the log */
+  .steps { list-style: none; margin: 0; padding: 0; white-space: normal; }
+  .step { display: flex; gap: 8px; font-size: 13px; line-height: 1.4; padding: 3px 0; }
+  .step .icon { flex: none; width: 16px; color: var(--green); }
+  .step.failed .icon { color: #b00020; }
+  .step b { font-weight: 500; color: #0d0d0d; }
+  .step .args { color: var(--muted); }
+  .step .found { color: var(--faint); }
+  .thinking { font-size: 13px; color: var(--muted); padding: 3px 0 3px 24px; }
+  .thinking::after { content: " ●"; animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: .2; } }
 
   #empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
@@ -61,6 +78,64 @@
   #send { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 0; background: #0d0d0d;
           color: #fff; font-size: 18px; line-height: 1; }
   .fine { text-align: center; font-size: 12px; color: #8f8f8f; margin: 8px 0 0; }
+
+  /* Side panel */
+  #panel { width: 360px; flex: none; border-left: 1px solid var(--line); background: var(--soft);
+           display: flex; flex-direction: column; min-height: 0; }
+  .tabs { display: flex; gap: 4px; padding: 10px 14px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { background: none; border: 0; padding: 8px 10px; font-size: 14px; color: var(--muted);
+                 border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { color: #0d0d0d; border-bottom-color: #0d0d0d; font-weight: 500; }
+  #panel-close { display: none; margin-left: auto; background: none; border: 0; font-size: 22px; line-height: 1;
+                 color: var(--muted); padding: 4px 8px; }
+  .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px;
+           background: #e6e6e4; font-size: 11px; line-height: 18px; text-align: center; color: #0d0d0d; }
+  .tab { flex: 1; overflow-y: auto; padding: 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+             color: var(--muted); display: flex; justify-content: space-between; align-items: baseline; }
+  .card h3 span { text-transform: none; letter-spacing: 0; font-weight: 500; color: #0d0d0d; font-size: 14px; }
+  .sub { margin: 6px 0 0; font-size: 12px; color: var(--faint); }
+  .hint { margin: 0 0 12px; font-size: 12px; color: var(--faint); }
+  .warn { margin: 8px 0 0; font-size: 12px; color: var(--amber); background: var(--amber-bg);
+          border-radius: 8px; padding: 6px 10px; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px;
+             border-top: 1px solid var(--line); }
+  .rows li:first-child { border-top: 0; }
+  .rows .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rows .detail { display: block; font-size: 12px; color: var(--faint); }
+  .rows .amount { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+  .rows .up { color: var(--amber); font-size: 12px; display: block; }
+  .ask { cursor: pointer; border-radius: 8px; }
+  .ask:hover { background: var(--soft); }
+  .rows li.ask { margin: 0 -8px; padding: 7px 8px; }
+  .more { font-size: 12px; color: var(--muted); background: none; border: 0; padding: 6px 0 0; text-decoration: underline; }
+  .lead { color: var(--amber); }
+  .none { font-size: 14px; color: var(--faint); }
+
+  .bars { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding-top: 6px; }
+  .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+         height: 100%; border: 0; background: none; padding: 0; gap: 4px; }
+  .bar .fill { width: 100%; background: #0d0d0d; border-radius: 5px 5px 2px 2px; min-height: 2px; }
+  .bar.partial .fill { background: #c9c9c6; }
+  .bar .value { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar .label { font-size: 11px; color: var(--faint); }
+  .bar:hover .fill { background: var(--green); }
+
+  #activity { list-style: none; margin: 0; padding: 0; }
+  #activity > li { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  #activity .q { font-size: 14px; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 10px; }
+  #activity .q span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #activity time { flex: none; font-size: 12px; color: var(--faint); }
+  #activity .none-step { font-size: 13px; color: var(--faint); }
+
+  @media (max-width: 1000px) {
+    #panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 4; width: min(380px, 92vw);
+             box-shadow: -8px 0 30px rgba(0,0,0,.12); }
+    #panel-close { display: block; }
+    header .who, header #bank-name { display: none; }
+  }
 
   #error { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
            background: #fdecea; color: #b00020; border: 1px solid #f5c2c0; border-radius: 12px;
@@ -102,33 +177,82 @@
     <button id="disconnect" class="link">Disconnect bank</button>
     <span class="who"></span>
     <button class="link logout">Log out</button>
+    <button id="panel-toggle" class="pill" aria-pressed="true" aria-controls="panel">Overview</button>
   </header>
-  <main>
-    <div id="log" hidden><div class="col" id="messages"></div></div>
-    <div id="empty">
-      <h2>What do you want to know about your money?</h2>
-      <div class="chips">
-        <button>What am I paying for every month?</button>
-        <button>How much did I spend last month, by category?</button>
-        <button>Is there any money I could get back?</button>
-        <button>What were my five biggest charges this year?</button>
+  <div class="layout">
+    <main>
+      <div id="log" hidden><div class="col" id="messages"></div></div>
+      <div id="empty">
+        <h2>What do you want to know about your money?</h2>
+        <div class="chips">
+          <button>What am I paying for every month?</button>
+          <button>How much did I spend last month, by category?</button>
+          <button>Is there any money I could get back?</button>
+          <button>What were my five biggest charges this year?</button>
+        </div>
       </div>
-    </div>
-    <div class="composer-wrap"><div class="col">
-      <form id="ask">
-        <textarea id="question" rows="1" placeholder="Ask about your money" required></textarea>
-        <select id="model" aria-label="Model"></select>
-        <button type="submit" id="send" aria-label="Send">↑</button>
-      </form>
-      <p class="fine">Read-only. MegaMoney cannot move money, and its answers can be wrong: check the charges it cites.</p>
-    </div></div>
-  </main>
+      <div class="composer-wrap"><div class="col">
+        <form id="ask">
+          <textarea id="question" rows="1" placeholder="Ask about your money" required></textarea>
+          <select id="model" aria-label="Model"></select>
+          <button type="submit" id="send" aria-label="Send">↑</button>
+        </form>
+        <p class="fine">Read-only. MegaMoney cannot move money, and its answers can be wrong: check the charges it cites.</p>
+      </div></div>
+    </main>
+
+    <aside id="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-tab="activity" aria-selected="false">Activity<span class="count" id="activity-count" hidden></span></button>
+        <button id="panel-close" aria-label="Close panel">×</button>
+      </div>
+      <section class="tab" id="tab-overview" role="tabpanel">
+        <p class="hint">Worked out from your bank data in code, not by the model. Click a row to ask about it.</p>
+        <div class="card">
+          <h3>Your data</h3>
+          <div id="data-status"></div>
+          <p class="sub" id="data-synced"></p>
+          <p class="warn" id="data-partial" hidden>Your bank is still sending older history. Answers may miss earlier months.</p>
+        </div>
+        <div class="card"><h3>Accounts</h3><ul class="rows" id="accounts"></ul></div>
+        <div class="card">
+          <h3>Spending by month</h3>
+          <div class="bars" id="months"></div>
+          <p class="sub">Transfers between your accounts and card payments are left out.</p>
+        </div>
+        <div class="card">
+          <h3>Recurring charges <span id="recurring-total"></span></h3>
+          <ul class="rows" id="recurring"></ul>
+          <button class="more" id="recurring-more" hidden></button>
+          <p class="sub">Steady amounts at steady intervals. Bills that vary or charge once a year are not listed: ask in the chat.</p>
+        </div>
+        <div class="card"><h3>Money you might get back</h3><ul class="rows" id="leads"></ul></div>
+      </section>
+      <section class="tab" id="tab-activity" role="tabpanel" hidden>
+        <p class="hint">Every lookup MegaMoney made in your bank data to answer you, newest first.</p>
+        <ol id="activity"></ol>
+      </section>
+    </aside>
+  </div>
 </div>
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
+const money = n => (n ?? 0).toLocaleString('en-US', {style: 'currency', currency: 'USD'});
+const day = d => d ? new Date(d.slice(0, 10) + 'T00:00').toLocaleDateString(undefined,
+  {month: 'short', day: 'numeric', year: 'numeric'}) : '';
+const clock = at => at ? new Date(at).toLocaleString(undefined,
+  {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : '';
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
 
 async function api(path, body) {
   const response = await fetch(path, body === undefined ? {} : {
@@ -136,6 +260,28 @@ async function api(path, body) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.detail || response.statusText), {status: response.status});
   return data;
+}
+
+// POST, then call onEvent with each line of JSON the server sends.
+async function stream(path, body, onEvent) {
+  const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                      body: JSON.stringify(body)});
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(data.detail || response.statusText), {status: response.status});
+  }
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream: true});
+    let end;
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
+      if (line.trim()) onEvent(JSON.parse(line));
+    }
+  }
 }
 
 function notice(text, info) {
@@ -152,12 +298,41 @@ async function run(button, action) {
   finally { if (button) button.disabled = false; }
 }
 
+// ---- Steps: one tool call, in words ----
+const TOOL_NAMES = {
+  search_transactions: 'Searched transactions', spending_summary: 'Added up spending',
+  recurring_charges: 'Checked recurring charges', find_leaks: 'Looked for money to get back'};
+
+function describeArgs(args) {
+  const parts = [];
+  if (args.terms?.length) parts.push([].concat(args.terms).join(', '));
+  if (args.category) parts.push(args.category.toLowerCase().replaceAll('_', ' '));
+  if (args.start_date || args.end_date) parts.push(`${day(args.start_date) || 'start'} – ${day(args.end_date) || 'now'}`);
+  if (args.group_by) parts.push(`by ${args.group_by}`);
+  if (args.direction) parts.push(args.direction === 'in' ? 'money in' : 'money out');
+  if (args.sort === 'largest') parts.push('largest first');
+  if (args.min_amount) parts.push(`over ${money(args.min_amount)}`);
+  if (args.max_amount) parts.push(`under ${money(args.max_amount)}`);
+  return parts.join(' · ');
+}
+
+function stepNode(t) {
+  const failed = (t.summary || '').startsWith('Error');
+  const li = el('li', `step${failed ? ' failed' : ''}`);
+  li.appendChild(el('span', 'icon', failed ? '!' : '✓'));
+  const text = li.appendChild(el('span'));
+  text.appendChild(el('b', '', TOOL_NAMES[t.tool] || t.tool));
+  const args = describeArgs(t.args || {});
+  if (args) text.appendChild(el('span', 'args', ` · ${args}`));
+  if (t.summary) text.appendChild(el('span', 'found', ` → ${t.summary}`));
+  return li;
+}
+
 // ---- Chat ----
 function addMessage(role, text, tools, model) {
   $('log').hidden = false; $('empty').hidden = true;
   document.querySelector('main').classList.remove('fresh');
-  const message = document.createElement('div');
-  message.className = `msg ${role}`;
+  const message = el('div', `msg ${role}`);
   fillMessage(message, text, tools, model);
   $('messages').appendChild(message);
   $('log').scrollTop = $('log').scrollHeight;
@@ -166,19 +341,25 @@ function addMessage(role, text, tools, model) {
 
 // The reply, then a gray line naming the model and the lookups it made.
 function fillMessage(message, text, tools, model) {
-  message.classList.remove('dots');
   message.textContent = text;
   const lookups = tools || [];
   if (!model && !lookups.length) return;
   const count = lookups.length && `${lookups.length} ${lookups.length === 1 ? 'lookup' : 'lookups'} in your bank data`;
   const label = [model, count].filter(Boolean).join(' · ');
-  const meta = message.appendChild(document.createElement(lookups.length ? 'details' : 'div'));
-  meta.className = 'meta';
+  const meta = message.appendChild(el(lookups.length ? 'details' : 'div', 'meta'));
   if (!lookups.length) { meta.textContent = label; return; }
-  meta.appendChild(document.createElement('summary')).textContent = label;
-  for (const t of lookups)
-    meta.appendChild(document.createElement('code')).textContent =
-      `${t.tool}(${Object.entries(t.args).map(([k, v]) => `${k}=${v}`).join(', ')})`;
+  meta.appendChild(el('summary', '', label));
+  const list = meta.appendChild(el('ul', 'steps'));
+  for (const t of lookups) list.appendChild(stepNode(t));
+}
+
+// While the agent works: the lookups so far, then a pulsing line.
+function showWorking(reply, steps) {
+  reply.textContent = '';
+  const list = reply.appendChild(el('ul', 'steps'));
+  for (const t of steps) list.appendChild(stepNode(t));
+  reply.appendChild(el('div', 'thinking', steps.length ? 'Working out the answer' : 'Reading your ledger'));
+  $('log').scrollTop = $('log').scrollHeight;
 }
 
 function ask(text) {
@@ -187,12 +368,19 @@ function ask(text) {
   $('question').value = ''; $('question').style.height = 'auto';
   addMessage('user', message);
   const reply = addMessage('assistant', '');
-  reply.classList.add('dots');
+  const steps = [];
+  showWorking(reply, steps);
+  const entry = startActivity(message);
   run($('send'), async () => {
+    let finished = false;
     try {
-      const result = await api('/api/chat', {message, model: $('model').value});
-      fillMessage(reply, result.reply, result.tools, result.model);
-    } catch (error) { reply.remove(); throw error; }
+      await stream('/api/chat/stream', {message, model: $('model').value}, event => {
+        if (event.type === 'tool') { steps.push(event); showWorking(reply, steps); addActivityStep(entry, event); }
+        else if (event.type === 'done') { finished = true; fillMessage(reply, event.reply, event.tools, event.model); endActivity(entry, event.tools); }
+        else if (event.type === 'error') throw new Error(event.detail);
+      });
+      if (!finished) throw new Error('The connection closed before an answer arrived. Try again.');
+    } catch (error) { reply.remove(); entry.remove(); updateActivityCount(); throw error; }
     $('log').scrollTop = $('log').scrollHeight;
   });
 }
@@ -202,9 +390,9 @@ function showModels(models) {
   $('model').innerHTML = '';
   for (const m of models) {
     let group = [...$('model').children].find(g => g.label === m.provider);
-    if (!group) { group = $('model').appendChild(document.createElement('optgroup')); group.label = m.provider; }
-    const option = group.appendChild(document.createElement('option'));
-    option.value = m.id; option.textContent = m.name;
+    if (!group) { group = $('model').appendChild(el('optgroup')); group.label = m.provider; }
+    const option = group.appendChild(el('option', '', m.name));
+    option.value = m.id;
   }
   const saved = localStorage.getItem('megamoney-model');
   if (models.some(m => m.id === saved)) $('model').value = saved;
@@ -222,6 +410,156 @@ $('question').oninput = () => {
   $('question').style.height = $('question').scrollHeight + 'px';
 };
 for (const chip of all('.chips button')) chip.onclick = () => ask(chip.textContent);
+
+// ---- Activity log ----
+function activityEntry(question, at) {
+  const li = el('li');
+  const q = li.appendChild(el('div', 'q'));
+  q.appendChild(el('span', '', `“${question}”`)).title = question;
+  q.appendChild(el('time', '', at ? clock(at) : 'now'));
+  li.appendChild(el('ul', 'steps'));
+  return li;
+}
+
+function finishEntry(li, tools) {
+  const list = li.querySelector('.steps');
+  list.innerHTML = '';
+  for (const t of tools) list.appendChild(stepNode(t));
+  if (!tools.length) list.appendChild(el('li', 'none-step', 'Answered without a lookup.'));
+}
+
+function startActivity(question) {
+  $('activity').querySelector(':scope > li.none')?.remove();
+  const li = activityEntry(question);
+  li.querySelector('.steps').after(el('div', 'thinking', 'Working'));
+  $('activity').prepend(li);
+  updateActivityCount();
+  return li;
+}
+function addActivityStep(li, t) { li.querySelector('.steps').appendChild(stepNode(t)); updateActivityCount(); }
+function endActivity(li, tools) {
+  li.querySelector('.thinking')?.remove();
+  li.querySelector('time').textContent = clock(new Date().toISOString());
+  finishEntry(li, tools);
+  updateActivityCount();
+}
+function updateActivityCount() {
+  const n = $('activity').querySelectorAll('.step').length;
+  $('activity-count').textContent = n; $('activity-count').hidden = !n;
+}
+
+function showActivity(chat) {
+  $('activity').innerHTML = '';
+  for (let i = 0; i < chat.length; i++) {
+    if (chat[i].role !== 'user' || chat[i + 1]?.role !== 'assistant') continue;
+    const li = activityEntry(chat[i].content, chat[i + 1].at || chat[i].at);
+    finishEntry(li, chat[i + 1].tools || []);
+    $('activity').prepend(li);
+  }
+  if (!$('activity').children.length)
+    $('activity').appendChild(el('li', 'none', 'Nothing yet. Ask a question and each lookup shows up here.'));
+  updateActivityCount();
+}
+
+// ---- Side panel ----
+function selectTab(name) {
+  for (const tab of all('.tabs button')) tab.setAttribute('aria-selected', tab.dataset.tab === name);
+  $('tab-overview').hidden = name !== 'overview';
+  $('tab-activity').hidden = name !== 'activity';
+}
+for (const tab of all('.tabs button')) tab.onclick = () => selectTab(tab.dataset.tab);
+
+const narrow = () => matchMedia('(max-width: 1000px)').matches;
+function showPanel(open) {
+  $('panel').hidden = !open;
+  $('panel-toggle').setAttribute('aria-pressed', open);
+  if (!narrow()) localStorage.setItem('megamoney-panel', open ? 'open' : 'closed');
+}
+$('panel-toggle').onclick = () => showPanel($('panel').hidden);
+$('panel-close').onclick = () => showPanel(false);
+showPanel(!narrow() && localStorage.getItem('megamoney-panel') !== 'closed');
+
+// A row that asks the chat a question when clicked.
+function askable(node, question) {
+  node.classList.add('ask'); node.title = `Ask: ${question}`;
+  node.onclick = () => { if (narrow()) showPanel(false); ask(question); };
+  return node;
+}
+
+function row(name, detail, amount, extra) {
+  const li = el('li');
+  const left = li.appendChild(el('span', 'name', name));
+  if (detail) left.appendChild(el('span', 'detail', detail));
+  const right = li.appendChild(el('span', 'amount', amount));
+  if (extra) right.appendChild(extra);
+  return li;
+}
+
+function showDashboard(d) {
+  const b = d.bank;
+  $('data-status').textContent = b.transactions
+    ? `${b.transactions.toLocaleString()} transactions, ${day(b.first_date)} – ${day(b.last_date)}`
+    : 'No transactions yet. Press Sync now in a minute.';
+  $('data-synced').textContent = `From ${b.institution}${b.synced_at ? ` · synced ${clock(b.synced_at)}` : ''}`;
+  $('data-partial').hidden = b.complete;
+
+  $('accounts').innerHTML = '';
+  for (const a of d.accounts) {
+    const owed = a.type === 'credit';
+    $('accounts').appendChild(row(a.name, `${a.subtype || a.type}${a.last4 ? ` ••${a.last4}` : ''}`,
+      a.balance == null ? '—' : money(a.balance), el('span', 'detail', owed ? 'owed' :
+        a.available != null && a.available !== a.balance ? `${money(a.available)} available` : '')));
+  }
+
+  $('months').innerHTML = '';
+  const top = Math.max(...d.months.map(m => m.total), 1);
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  for (const m of d.months) {
+    const date = new Date(m.month + '-01T00:00');
+    const name = date.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
+    const bar = askable(el('button', `bar${m.month === thisMonth ? ' partial' : ''}`),
+                        `How much did I spend in ${name}, by category?`);
+    bar.appendChild(el('span', 'value', `$${Math.round(m.total).toLocaleString()}`));
+    bar.appendChild(el('span', 'fill')).style.height = `${Math.max(2, 100 * m.total / top) * .78}%`;
+    bar.appendChild(el('span', 'label', date.toLocaleDateString(undefined, {month: 'short'}) +
+                       (m.month === thisMonth ? '*' : '')));
+    if (m.month === thisMonth) bar.title += ' (month so far)';
+    $('months').appendChild(bar);
+  }
+  if (!d.months.length) $('months').appendChild(el('span', 'none', 'No spending on file yet.'));
+
+  const items = d.recurring.items;
+  $('recurring-total').textContent = items.length ? `${money(d.recurring.monthly_total)}/mo` : '';
+  const drawRecurring = limit => {
+    $('recurring').innerHTML = '';
+    for (const r of items.slice(0, limit)) {
+      const up = r.price_change > 0 ? el('span', 'up', `↑ ${money(r.price_change)}`) : null;
+      $('recurring').appendChild(askable(
+        row(r.merchant, `${r.cadence} · next ${day(r.next_expected)}`, money(r.amount), up),
+        `Tell me about my ${r.merchant} charges.`));
+    }
+    if (!items.length) $('recurring').appendChild(el('li', 'none', 'None found yet.'));
+    $('recurring-more').hidden = items.length <= limit;
+    $('recurring-more').textContent = `Show ${items.length - limit} more`;
+  };
+  drawRecurring(6);
+  $('recurring-more').onclick = () => drawRecurring(items.length);
+
+  const l = d.leads, leadQuestion = 'Is there any money I could get back?';
+  $('leads').innerHTML = '';
+  if (l.fees) $('leads').appendChild(askable(row('Bank fees', `${l.fees} charged`, money(l.fees_total)), leadQuestion));
+  if (l.duplicates) $('leads').appendChild(askable(
+    row('Possible double charges', `${l.duplicates} pair${l.duplicates > 1 ? 's' : ''}`, money(l.duplicates_total)), leadQuestion));
+  if (l.price_rises) $('leads').appendChild(askable(
+    row('Subscription price rises', `${l.price_rises} found`, ''), leadQuestion));
+  for (const li of $('leads').children) li.querySelector('.amount').classList.add('lead');
+  if (!$('leads').children.length) $('leads').appendChild(el('li', 'none', 'Nothing found.'));
+}
+
+async function loadDashboard() {
+  try { showDashboard(await api('/api/dashboard')); }
+  catch (error) { $('data-status').textContent = `Could not load: ${error.message}`; }
+}
 
 // ---- Bank ----
 function showBank(bank) {
@@ -245,9 +583,12 @@ async function refresh() {
   if (!me.bank) return;
   showBank(me.bank);
   showModels(me.models);
+  loadDashboard();
   $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
   document.querySelector('main').classList.add('fresh');
-  for (const m of await api('/api/chat')) addMessage(m.role, m.content, m.tools, m.model);
+  const chat = await api('/api/chat');
+  for (const m of chat) addMessage(m.role, m.content, m.tools, m.model);
+  showActivity(chat);
   $('question').focus();
 }
 
@@ -267,6 +608,7 @@ $('connect').onclick = () => run($('connect'), async () => {
 $('sync').onclick = () => run($('sync'), async () => {
   const {bank} = await api('/api/plaid/sync', {});
   showBank(bank);
+  await loadDashboard();
   if (bank.transactions) notice(`Up to date: ${bank.transactions} transactions, ${bank.first_date} to ${bank.last_date}.`, true);
 });
 $('disconnect').onclick = () => {
