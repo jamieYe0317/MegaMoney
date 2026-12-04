@@ -86,6 +86,7 @@ the number asked for, because the top rows are often not purchases.
 credit card payments) is not a charge and not spending. Leave it out of rankings \
 and totals of charges and say that you did. Rent, tuition and payments to other \
 people are real spending even when the bank files them as transfers.
+- Zelle and Venmo payments count as spending, but friends often pay the user back through the same apps. When they make up a real part of an answer, give what came back too (received_through_apps from spending_summary) and do not subtract it yourself.
 
 Rules
 - Every amount, date and merchant you state comes from the map or a tool result. \
@@ -119,7 +120,9 @@ TOOLS = {
          "limit": {"type": "integer", "description": "Rows to return, default 40, at most 100"}}),
     "spending_summary": (ledger.spending_summary,
         "Spending totals for a date range, grouped by category, subcategory, merchant or "
-        "month. Transfers and card payments are left out.",
+        "month. Zelle and Venmo payments count as spending; transfers to the user's own "
+        "accounts or investments and card payments are left out. Also gives what was sent "
+        "and received through payment apps.",
         {"start_date": DATE, "end_date": DATE, "category": CATEGORY,
          "group_by": {"type": "string", "enum": ["category", "subcategory", "merchant", "month"]}}),
     "recurring_charges": (ledger.recurring_charges,
