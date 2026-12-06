@@ -52,6 +52,8 @@ class Chat:
 
     def revise(self, answer: str, note: str) -> None:
         """Send the model a note on its answer (already in messages), for another try."""
+        if self.messages and self.messages[-1]["role"] == "assistant" and not self.messages[-1]["content"]:
+            self.messages.pop()   # an empty turn cannot be sent back
         self.messages.append({"role": "user", "content": note})
 
     def add_results(self, results: list[tuple[Call, dict]]) -> None:

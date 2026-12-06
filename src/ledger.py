@@ -118,6 +118,8 @@ def _view(t: dict, names: dict, flags: dict | None = None) -> dict:
         row["bank_line"] = t["description"][:90]
     if t["pending"]:
         row["pending"] = True
+    if t["amount"] > 0 and moved(t):
+        row["not_spending"] = "money moved between the user's own accounts or to a card bill"
     if t.get("corrected_from"):
         was = t["corrected_from"]
         row["corrected_by_user"] = f"was {was['merchant']}, {was['category']}"
@@ -304,7 +306,7 @@ def _price_groups(rows: list[dict]) -> list[list[dict]]:
 def recurring_charges(user: dict, today: date | None = None) -> dict:
     """Charges that repeat at a steady amount and interval."""
     today = today or date.today()
-    by_merchant = defaultdict(list)
+    by_merchant, names = defaultdict(list), _account_names(user)
     for t in user["transactions"].values():
         # not_recurring: the user said this is not a subscription (src/memory.py)
         if spent(t) and not t["pending"] and not t.get("not_recurring"):
@@ -333,7 +335,8 @@ def recurring_charges(user: dict, today: date | None = None) -> dict:
                           "next_expected": (days[-1] + timedelta(days=nominal)).isoformat(),
                           "still_active": (today - days[-1]).days <= 1.5 * nominal,
                           "price_change": round(last - before["amount"], 2) if before else 0,
-                          "price_since": at_price[0]["date"], "category": _kind(rows[-1])})
+                          "price_since": at_price[0]["date"], "category": _kind(rows[-1]),
+                          "account": names.get(rows[-1]["account_id"], "")})
     found.sort(key=lambda r: -r["monthly_cost"])
     return {"count": len(found),
             "monthly_total_active": round(sum(r["monthly_cost"] for r in found if r["still_active"]), 2),

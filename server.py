@@ -13,7 +13,7 @@ import secrets
 import threading
 import uuid
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -29,7 +29,7 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from src import agent, guardrails, ledger, memory, plaid, store
+from src import agent, guardrails, ledger, memory, planning, plaid, store
 
 app = FastAPI(title="MegaMoney")
 # One chat turn at a time per user, so two quick sends cannot interleave.
@@ -272,8 +272,10 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
                 {"role": "user", "content": message, "at": now()},
                 {"role": "assistant", "content": result["reply"], "tools": result["tools"],
                  "model": result["model"], "memories": result.get("memories", []),
-                 "checks": result["checks"], "at": now()}]
+                 "checks": result["checks"], "charts": result.get("charts", []), "at": now()}]
             saved["memory"] = user.get("memory", [])   # what remember and forget changed
+            if "plans" in user:
+                saved["plans"] = user["plans"]          # what set_budget and set_goal changed
     return result
 
 
@@ -338,6 +340,20 @@ def delete_memory(body: MemoryId, username: str = Depends(current_user)) -> dict
     return dashboard(username)
 
 
+class PlanId(BaseModel):
+    kind: str   # budget or goal
+    id: str
+
+
+@app.post("/api/plans/delete")
+def delete_plan(body: PlanId, username: str = Depends(current_user)) -> dict:
+    with chat_locks[username], store.edit() as db:
+        result = planning.remove_plan(db["users"][username], body.kind, body.id)
+        if "error" in result:
+            raise HTTPException(404, "That plan is already gone.")
+    return dashboard(username)
+
+
 @app.get("/api/dashboard")
 def dashboard(username: str = Depends(current_user)) -> dict:
     """What the side panel shows: the data on file and what the tools find in
@@ -365,6 +381,32 @@ def dashboard(username: str = Depends(current_user)) -> dict:
                   "duplicates_total": leaks["possible_duplicate_charges"]["total"],
                   "price_rises": len(leaks["recurring_price_increases"])},
         "memory": memory.public(saved),
+        **plan_panel(user),
+    }
+
+
+def plan_panel(user: dict) -> dict:
+    """The planning cards: budgets, goals, the next two weeks, the last week,
+    and money in and out. Computed in code, like the rest of the panel."""
+    bills = planning.upcoming_bills(user, 14)
+    week = planning.digest(user, 7)
+    plans = user.get("plans") or {}
+    return {
+        "budgets": [dict(line, id=b["id"]) for b, line in
+                    zip(plans.get("budgets", []), planning.budget_status(user).get("budgets", []))],
+        "goals": [dict(line, id=g["id"]) for g, line in
+                  zip(plans.get("goals", []), planning.goal_status(user)["goals"])],
+        "upcoming": {"bills": bills["bills"][:8], "more": max(0, len(bills["bills"]) - 8),
+                     "total": bills["total"], "to": bills["to"], "next_money_in": bills["next_money_in"],
+                     "warnings": [c["warning"] for c in bills["cash_check"] if c.get("warning")]},
+        "week": {"spent": week["spent"], "typical": week["typical_for_this_many_days"],
+                 "new": len({t["merchant"] for t in week["new_merchants"]}),
+                 "duplicates": len(week["possible_duplicate_charges"]), "fees": len(week["bank_fees"]),
+                 "price_rises": len(week["price_increases"]), "budgets": len(week["budgets_to_watch"])},
+        "categories": planning.chart(user, "spending_by_category",
+                                     (planning._today() - timedelta(days=29)).isoformat()).get("chart"),
+        "cash_flow": planning.chart(user, "cash_flow", planning._add_months(
+            planning._today(), -5).isoformat()[:7] + "-01").get("chart"),
     }
 
 

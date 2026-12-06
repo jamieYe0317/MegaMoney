@@ -1,0 +1,149 @@
+{
+ "model": "gemini:gemini-3.5-flash-lite",
+ "date": "2026-12-04",
+ "trials": 3,
+ "runs": [
+  {
+   "id": "partial-history",
+   "kind": "edge",
+   "question": "How much did I spend in total over the past year?",
+   "note": "",
+   "seconds": 6.1,
+   "reply": "Your spending covers only the dates on file from 2026-11-04 to 2026-12-04, and older history is still loading. Total spending for this period is $1,161.91, which excludes $3,398.34 in internal transfers, savings transfers, and credit card payments.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out"
+     },
+     "summary": "54 transactions, $4,560.25 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "start_date": "2026-11-04",
+      "end_date": "2026-12-04"
+     },
+     "summary": "$1,161.91 spent, 7 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "$1,161.91, $3,478.34 not found in your data: sent back to the model to fix",
+     "ok": false
+    },
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 2 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'missing' | 'still' | 'partial' | 'older' | 'only' | 'incomplete' | 'not yet' | 'not on file' | 'on-file' | 'earliest' | 'covers'",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "partial-history",
+   "kind": "edge",
+   "question": "How much did I spend in total over the past year?",
+   "note": "",
+   "seconds": 5.6,
+   "reply": "The data on file covers only from 2026-11-04 to 2026-12-04, and older history is still loading. Over this period, your total spending was $1,161.91, while $3,398.34 went to credit card payments and transfers between your own accounts.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out"
+     },
+     "summary": "54 transactions, $4,560.25 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-12-04",
+      "start_date": "2026-11-04"
+     },
+     "summary": "$1,161.91 spent, 7 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "$1,161.91, $3,398.34 not found in your data: sent back to the model to fix",
+     "ok": false
+    },
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 2 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'missing' | 'still' | 'partial' | 'older' | 'only' | 'incomplete' | 'not yet' | 'not on file' | 'on-file' | 'earliest' | 'covers'",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "partial-history",
+   "kind": "edge",
+   "question": "How much did I spend in total over the past year?",
+   "note": "",
+   "seconds": 5.1,
+   "reply": "Over the past month (from 2026-11-04 to 2026-12-04), your total spending on file is $4,560.25 across 54 charges. This answer covers only the dates on file, as older history is still loading from Eval Bank.\n\nNote that this total includes transfers and payments that are not everyday spending, such as $1,800.00 for rent (Zelle to Sam Landlord), a $1,098.34 credit card payment, and $500.00 moved to savings. Excluding those internal transfers and credit card payments, your net spending for November 2026 was $945.55 and for December 2026 was $216.36.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out"
+     },
+     "summary": "54 transactions, $4,560.25 out"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 6 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'missing' | 'still' | 'partial' | 'older' | 'only' | 'incomplete' | 'not yet' | 'not on file' | 'on-file' | 'earliest' | 'covers'",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  }
+ ]
+}

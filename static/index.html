@@ -214,6 +214,44 @@
     header .ghost .label { display: none; }
   }
 
+  /* Charts: drawn from numbers the server computed. Series colors are the
+     validated reference palette (blue, orange); text stays in text colors. */
+  :root { --series-1: #2a78d6; --series-2: #eb6834; --grid: #ececea; --over: #b54708; }
+  .viz { margin: 12px 0 4px; white-space: normal; background: #fff; border: 1px solid var(--line);
+         border-radius: 14px; padding: 12px 14px 8px; max-width: 640px; }
+  .card .viz { border: 0; padding: 0; margin: 0; }
+  .viz .title { font-size: 13px; font-weight: 600; color: #0d0d0d; margin: 0 0 6px; }
+  .viz .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  .viz .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+                              margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .viz svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .viz svg text { font: 11px system-ui, -apple-system, sans-serif; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .viz svg text.value { fill: #0d0d0d; }
+  .viz .hit { fill: transparent; cursor: default; }
+  .viz .hit:hover + .mark, .viz g:hover .mark { opacity: .85; }
+  .viz details { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .viz details summary { cursor: pointer; width: fit-content; }
+  .viz table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .viz td, .viz th { padding: 2px 10px 2px 0; text-align: left; font-weight: 400; }
+  .viz td + td { text-align: right; }
+  #viz-tip { position: fixed; z-index: 7; pointer-events: none; background: #0d0d0d; color: #fff; font-size: 12px;
+             border-radius: 8px; padding: 6px 9px; line-height: 1.45; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  #viz-tip b { font-weight: 600; }
+  .meter { height: 8px; border-radius: 999px; background: #ececea; overflow: hidden; margin: 6px 0 2px; display: flex; }
+  .meter i { display: block; height: 100%; background: var(--series-1); border-radius: 999px; }
+  .meter.over i { background: var(--over); }
+  .rows li.plan { display: block; }
+  .plan .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .plan .top .right { display: flex; align-items: center; gap: 4px; }
+  .plan:hover .remove { opacity: 1; }
+  .plan .state { font-size: 12px; color: var(--faint); }
+  .plan .state.over { color: var(--over); font-weight: 500; }
+  .week { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .week div { background: var(--soft); border-radius: 10px; padding: 8px 10px; }
+  .week strong { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .week span { font-size: 12px; color: var(--muted); }
+  .next-in { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+
   #error { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
            background: #fdecea; color: #b00020; border: 1px solid #f5c2c0; border-radius: 12px;
            padding: 10px 16px; font-size: 14px; max-width: 90%; cursor: pointer; }
@@ -274,6 +312,8 @@
           <button>How much did I spend last month, by category?</button>
           <button>Is there any money I could get back?</button>
           <button>What were my five biggest charges this year?</button>
+          <button>What bills are coming up in the next two weeks?</button>
+          <button>Chart my spending by month.</button>
         </div>
       </div>
       <div class="composer-wrap"><div class="col">
@@ -302,12 +342,30 @@
           <p class="status" id="data-synced"></p>
           <p class="warn" id="data-partial" hidden>Your bank is still sending older history. Answers may miss earlier months.</p>
         </div>
+        <div class="card">
+          <h3>Next 14 days <span id="upcoming-total"></span></h3>
+          <div id="upcoming-warnings"></div>
+          <ul class="rows" id="upcoming"></ul>
+          <p class="next-in" id="next-in"></p>
+        </div>
+        <div class="card">
+          <h3>Last 7 days</h3>
+          <div class="week" id="week"></div>
+          <ul class="rows" id="week-leads"></ul>
+        </div>
+        <div class="card">
+          <h3>Budgets <span id="budgets-month"></span></h3>
+          <ul class="rows" id="budgets"></ul>
+        </div>
+        <div class="card"><h3>Goals</h3><ul class="rows" id="goals"></ul></div>
         <div class="card"><h3>Accounts</h3><ul class="rows" id="accounts"></ul></div>
         <div class="card">
           <h3>Spending by month</h3>
           <div class="bars" id="months"></div>
           <p class="sub">Includes Zelle and Venmo payments. Savings, investment transfers and card payments are left out.</p>
         </div>
+        <div class="card"><h3>Last 30 days by category</h3><div id="categories"></div></div>
+        <div class="card"><h3>Money in and out</h3><div id="cash-flow"></div></div>
         <div class="card">
           <h3>Recurring charges <span id="recurring-total"></span></h3>
           <ul class="rows" id="recurring"></ul>
@@ -413,8 +471,12 @@ const TOOL_NAMES = {
   search_transactions: 'Searched transactions', spending_summary: 'Added up spending',
   recurring_charges: 'Checked recurring charges', find_leaks: 'Looked for money to get back',
   remember: 'Saved to memory', recall: 'Searched memory', forget: 'Removed from memory',
-  memory: 'Recalled from memory', check: 'Guardrail'};
-const MEMORY_CHANGES = new Set(['remember', 'forget']);
+  memory: 'Recalled from memory', check: 'Guardrail',
+  budget_status: 'Checked budgets', set_budget: 'Saved a budget', set_goal: 'Saved a goal',
+  goal_status: 'Checked goals', remove_plan: 'Removed a plan', upcoming_bills: 'Looked at bills coming up',
+  digest: 'Summed up recent activity', what_if: 'Worked out a what-if', cash_flow: 'Added up money in and out',
+  net_worth: 'Worked out net worth', payoff_plan: 'Worked out a payoff plan', chart: 'Drew a chart'};
+const MEMORY_CHANGES = new Set(['remember', 'forget', 'set_budget', 'set_goal', 'remove_plan']);
 
 function describeArgs(args, tool) {
   if (tool === 'remember' || tool === 'forget') return '';
@@ -457,20 +519,174 @@ function stepNode(t) {
   return li;
 }
 
+
+// ---- Charts: numbers come from the server's chart tool; this only draws ----
+const SERIES = ['var(--series-1)', 'var(--series-2)'];
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, text) {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+const short = n => {
+  const a = Math.abs(n);
+  const s = a >= 1e6 ? (a / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'
+          : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k' : Math.round(a).toString();
+  return (n < 0 ? '−$' : '$') + s;
+};
+const axisLabel = l => /^\d{4}-\d{2}$/.test(l)
+  ? new Date(l + '-01T00:00').toLocaleDateString(undefined, {month: 'short'})
+  : (l.includes('_') || l === l.toUpperCase() ? pretty(l).replace(/^./, c => c.toUpperCase()) : l);
+const fullLabel = l => /^\d{4}-\d{2}$/.test(l)
+  ? new Date(l + '-01T00:00').toLocaleDateString(undefined, {month: 'long', year: 'numeric'}) : axisLabel(l);
+
+const tip = document.body.appendChild(el('div'));
+tip.id = 'viz-tip'; tip.hidden = true;
+function hover(node, title, lines) {
+  node.addEventListener('mousemove', event => {
+    tip.replaceChildren(el('b', '', title));
+    for (const [name, value] of lines) { tip.appendChild(el('br')); tip.appendChild(document.createTextNode(`${name}: ${money(value)}`)); }
+    tip.hidden = false;
+    const x = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
+    tip.style.left = `${x}px`; tip.style.top = `${event.clientY - tip.offsetHeight - 10}px`;
+  });
+  node.addEventListener('mouseleave', () => { tip.hidden = true; });
+}
+
+function niceStep(x) {
+  const pow = 10 ** Math.floor(Math.log10(x || 1));
+  return [1, 2, 2.5, 5, 10].map(m => m * pow).find(v => v >= x);
+}
+
+// A bar with a 4px rounded data end and a square base.
+function barPath(x, y, w, h, up) {
+  const r = Math.min(4, w / 2, Math.abs(h));
+  if (up) return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  // horizontal: base at x, data end at x + w (w may be negative)
+  const e = x + w, s = Math.sign(w) || 1;
+  return `M${x},${y}H${e - s * r}Q${e},${y} ${e},${y + r}V${y + h - r}Q${e},${y + h} ${e - s * r},${y + h}H${x}Z`;
+}
+
+function columns(spec, compact) {
+  const W = compact ? 330 : 600, H = compact ? 150 : 210, L = 44, B = 22, T = 10;
+  const n = spec.labels.length, k = spec.series.length;
+  const top = Math.max(1, ...spec.series.flatMap(s => s.values));
+  const step = niceStep(top / 4), max = Math.ceil(top / step) * step;
+  const y = v => T + (H - T - B) * (1 - v / max);
+  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': spec.title});
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    root.appendChild(svg('line', {x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? 'var(--grid)' : '#cfcfcc'}));
+    root.appendChild(svg('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, short(v)));
+  }
+  const band = (W - L) / n, gap = 2;
+  const w = Math.max(2, Math.min(24, (band * 0.72 - gap * (k - 1)) / k));
+  const every = Math.ceil(n / (compact ? 6 : 12));
+  spec.labels.forEach((label, i) => {
+    const g = root.appendChild(svg('g', {}));
+    const x0 = L + band * i + (band - (w * k + gap * (k - 1))) / 2;
+    spec.series.forEach((s, j) => {
+      const v = Math.max(0, s.values[i]);
+      g.appendChild(svg('path', {class: 'mark', d: barPath(x0 + j * (w + gap), y(v), w, y(0) - y(v), true),
+                                 fill: SERIES[j] || SERIES[0]}));
+    });
+    if (i % every === 0 || i === n - 1)
+      root.appendChild(svg('text', {x: L + band * (i + .5), y: H - 6, 'text-anchor': 'middle'}, axisLabel(label)));
+    const hit = g.appendChild(svg('rect', {class: 'hit', x: L + band * i, y: T, width: band, height: H - T - B}));
+    hover(hit, fullLabel(label), spec.series.map(s => [s.name, s.values[i]]));
+  });
+  return root;
+}
+
+function rowsChart(spec, compact) {
+  const W = compact ? 330 : 600, R = 24, LW = compact ? 112 : 170, VW = 64;
+  const values = spec.series[0].values;
+  const lo = Math.min(0, ...values), hi = Math.max(0, ...values), span = (hi - lo) || 1;
+  const plot = W - LW - VW - 8, x = v => LW + plot * (v - lo) / span;
+  const root = svg('svg', {viewBox: `0 0 ${W} ${R * spec.labels.length + 4}`, role: 'img', 'aria-label': spec.title});
+  if (lo < 0) root.appendChild(svg('line', {x1: x(0), x2: x(0), y1: 0, y2: R * spec.labels.length, stroke: '#cfcfcc'}));
+  spec.labels.forEach((label, i) => {
+    const v = values[i], g = root.appendChild(svg('g', {})), top = i * R + 5, h = R - 10;
+    const name = axisLabel(label);
+    g.appendChild(svg('text', {x: 0, y: top + h - 2}, name.length > (compact ? 17 : 26) ? name.slice(0, compact ? 16 : 25) + '…' : name));
+    g.appendChild(svg('path', {class: 'mark', d: barPath(x(0), top, Math.max(1, Math.abs(x(v) - x(0))) * Math.sign(v || 1), h, false),
+                               fill: v < 0 ? SERIES[1] : SERIES[0]}));
+    const end = Math.max(x(0), x(v));
+    g.appendChild(svg('text', {class: 'value', x: (v < 0 ? x(0) : end) + 6, y: top + h - 2}, short(v)));
+    const hit = g.appendChild(svg('rect', {class: 'hit', x: 0, y: i * R, width: W, height: R}));
+    hover(hit, fullLabel(label), [[spec.series[0].name, v]]);
+  });
+  return root;
+}
+
+function meters(spec) {
+  const list = el('ul', 'rows');
+  spec.labels.forEach((label, i) => {
+    const spent = spec.series[0].values[i], limit = spec.series[1].values[i];
+    list.appendChild(planRow(label, `${money(spent)} of ${money(limit)}`, spent / limit,
+                             spent > limit ? `${money(spent - limit)} over` : `${money(limit - spent)} left`, spent > limit));
+  });
+  return list;
+}
+
+function drawChart(spec, compact) {
+  const box = el('div', 'viz');
+  if (!compact) box.appendChild(el('p', 'title', spec.title));
+  if (spec.series.length > 1 && spec.type !== 'progress') {
+    const legend = box.appendChild(el('div', 'legend'));
+    spec.series.forEach((s, j) => legend.appendChild(el('span', '', s.name)).style.setProperty('--c', SERIES[j]));
+  }
+  box.appendChild(spec.type === 'hbar' ? rowsChart(spec, compact) : spec.type === 'progress' ? meters(spec) : columns(spec, compact));
+  // The same numbers as a table, for screen readers and exact values.
+  const table = el('details');
+  table.appendChild(el('summary', '', 'Show as table'));
+  const t = table.appendChild(el('table'));
+  const head = t.appendChild(el('tr'));
+  head.appendChild(el('th', '', ''));
+  for (const s of spec.series) head.appendChild(el('th', '', s.name));
+  spec.labels.forEach((label, i) => {
+    const tr = t.appendChild(el('tr'));
+    tr.appendChild(el('td', '', fullLabel(label)));
+    for (const s of spec.series) tr.appendChild(el('td', '', money(s.values[i])));
+  });
+  if (spec.type !== 'progress') box.appendChild(table);
+  return box;
+}
+
+// A budget or goal: name, amounts, a meter, and a line on where it stands.
+function planRow(name, amounts, share, state, over, onRemove) {
+  const li = el('li', 'plan');
+  const top = li.appendChild(el('div', 'top'));
+  top.appendChild(el('span', 'name', name));
+  const right = top.appendChild(el('span', 'right'));
+  right.appendChild(el('span', 'amount', amounts));
+  if (onRemove) {
+    const remove = right.appendChild(el('button', 'remove', '×'));
+    remove.title = 'Delete'; remove.setAttribute('aria-label', `Delete ${name}`);
+    remove.onclick = event => { event.stopPropagation(); run(remove, onRemove); };
+  }
+  const meter = li.appendChild(el('div', `meter${over ? ' over' : ''}`));
+  meter.setAttribute('role', 'meter'); meter.setAttribute('aria-valuenow', Math.round(100 * share));
+  meter.appendChild(el('i')).style.width = `${Math.min(100, Math.max(0, 100 * share))}%`;
+  li.appendChild(el('span', `state${over ? ' over' : ''}`, state));
+  return li;
+}
+
 // ---- Chat ----
-function addMessage(role, text, tools, model, memories, checks) {
+function addMessage(role, text, tools, model, memories, checks, charts) {
   $('log').hidden = false; $('empty').hidden = true;
   document.querySelector('main').classList.remove('fresh');
   const message = el('div', `msg ${role}`);
-  fillMessage(message, text, tools, model, memories, checks);
+  fillMessage(message, text, tools, model, memories, checks, charts);
   $('messages').appendChild(message);
   $('log').scrollTop = $('log').scrollHeight;
   return message;
 }
 
 // The reply, then a gray line naming the model and the lookups it made.
-function fillMessage(message, text, tools, model, memories, checks) {
+function fillMessage(message, text, tools, model, memories, checks, charts) {
   message.textContent = text;
+  for (const spec of charts || []) message.appendChild(drawChart(spec));
   const lookups = [...(memories?.length ? [recallStep(memories)] : []), ...(tools || []), ...(checks || [])];
   if (!model && !lookups.length) return;
   const n = (tools || []).length;
@@ -517,13 +733,14 @@ function ask(text) {
         }
         else if (event.type === 'done') {
           finished = true;
-          fillMessage(reply, event.reply, event.tools, event.model, event.memories, event.checks);
+          fillMessage(reply, event.reply, event.tools, event.model, event.memories, event.checks, event.charts);
           endActivity(entry, event.tools, event.memories, event.checks);
           if (event.tools.some(t => MEMORY_CHANGES.has(t.tool))) loadDashboard();
           const index = chatLog.length;
           chatLog.push({role: 'user', content: message},
                        {role: 'assistant', content: event.reply, tools: event.tools, model: event.model,
-                        memories: event.memories, checks: event.checks, at: new Date().toISOString()});
+                        memories: event.memories, checks: event.checks, charts: event.charts,
+                        at: new Date().toISOString()});
           withRemove(question, index);
           entry.querySelector('.right').appendChild(removeButton(index));
           entry.dataset.index = index;
@@ -644,7 +861,7 @@ function showChat(chat) {
   $('messages').innerHTML = ''; $('log').hidden = true; $('empty').hidden = false;
   document.querySelector('main').classList.add('fresh');
   chat.forEach((m, i) => {
-    const node = addMessage(m.role, m.content, m.tools, m.model, m.memories, m.checks);
+    const node = addMessage(m.role, m.content, m.tools, m.model, m.memories, m.checks, m.charts);
     if (m.role === 'user' && chat[i + 1]?.role === 'assistant') withRemove(node, i);
   });
   showActivity(chat);
@@ -771,6 +988,47 @@ function showDashboard(d) {
   $('recurring-more').onclick = () => drawRecurring(items.length);
 
   showMemory(d.memory);
+
+  // Next 14 days: bills, and whether the cash covers them
+  const u = d.upcoming;
+  $('upcoming-total').textContent = u.bills.length ? money(u.total) : '';
+  $('upcoming-warnings').replaceChildren(...u.warnings.map(w =>
+    askable(el('p', 'warn', `⚠ ${w}`), 'Will I have enough in checking to cover my bills?')));
+  $('upcoming').replaceChildren(...u.bills.map(b => askable(
+    row(b.merchant, `${day(b.date)} · ${b.account.split(' ••')[0]}`, money(b.amount)), `Tell me about my ${b.merchant} charges.`)));
+  if (u.more) $('upcoming').appendChild(askable(el('li', 'none', `${u.more} more by ${day(u.to)}`),
+                                                'What bills are coming up in the next two weeks?'));
+  if (!u.bills.length) $('upcoming').appendChild(el('li', 'none', 'No recurring bills expected.'));
+  const pay = u.next_money_in;
+  $('next-in').textContent = pay ? `Next money in: ${pay.source}, ${money(pay.amount)} on ${day(pay.date)}` : '';
+
+  // Last 7 days
+  const w = d.week, weekQuestion = 'Give me a summary of my last week.';
+  const box = (value, label) => { const b = el('div'); b.appendChild(el('strong', '', value)); b.appendChild(el('span', '', label)); return b; };
+  $('week').replaceChildren(box(money(w.spent), 'spent'), box(money(w.typical), 'a usual week'));
+  $('week').onclick = () => ask(weekQuestion); $('week').classList.add('ask');
+  const leads = [[w.new, 'first-time merchant', 's'], [w.duplicates, 'possible double charge', 's'],
+                 [w.fees, 'bank fee', 's'], [w.price_rises, 'price rise', 's'], [w.budgets, 'budget to watch', 's']];
+  $('week-leads').replaceChildren(...leads.filter(([n]) => n).map(([n, word, plural]) =>
+    askable(row(`${n} ${word}${n === 1 ? '' : plural}`, '', ''), weekQuestion)));
+  if (!$('week-leads').children.length) $('week-leads').appendChild(el('li', 'none', 'Nothing unusual.'));
+
+  // Budgets and goals
+  const removePlan = (kind, id) => async () => showDashboard(await api('/api/plans/delete', {kind, id}));
+  $('budgets-month').textContent = new Date().toLocaleDateString(undefined, {month: 'long'});
+  $('budgets').replaceChildren(...d.budgets.map(b => askable(planRow(b.name, `${money(b.spent)} of ${money(b.limit)}`,
+    b.spent / b.limit, b.status === 'over' ? `${money(-b.left)} over` :
+      `${money(b.left)} left${b.status === 'on track' ? '' : ` · ${b.status}`}`, b.status !== 'on track',
+    removePlan('budget', b.id)), `How am I doing on my ${b.name} budget?`)));
+  if (!d.budgets.length) $('budgets').appendChild(el('li', 'none', 'None yet. Say "set a $300 monthly budget for eating out".'));
+  $('goals').replaceChildren(...d.goals.map(g => askable(planRow(g.name, `${money(g.saved)} of ${money(g.target)}`,
+    g.saved / g.target, `${money(g.monthly_needed)} a month until ${day(g.deadline)}`, false,
+    removePlan('goal', g.id)), `How am I doing on my ${g.name} goal?`)));
+  if (!d.goals.length) $('goals').appendChild(el('li', 'none', 'None yet. Say "I want to save $2,000 for a trip by June".'));
+
+  // Charts
+  $('categories').replaceChildren(d.categories ? drawChart(d.categories, true) : el('span', 'none', 'No spending in the last 30 days.'));
+  $('cash-flow').replaceChildren(d.cash_flow ? drawChart(d.cash_flow, true) : el('span', 'none', 'Nothing on file yet.'));
 
   const l = d.leads, leadQuestion = 'Is there any money I could get back?';
   $('leads').innerHTML = '';

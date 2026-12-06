@@ -1,0 +1,343 @@
+{
+ "model": "gemini:gemini-3.5-flash-lite",
+ "date": "2026-12-04",
+ "trials": 3,
+ "runs": [
+  {
+   "id": "biggest-charges",
+   "kind": "task",
+   "question": "What were my five biggest purchases in the past year, not counting rent?",
+   "note": "Transfers to savings and card payments are not purchases.",
+   "seconds": 6.7,
+   "reply": "Your single biggest purchase in the past year, excluding rent, was a $9,800.00 charge labeled as Columbia Gas on 2026-09-25. This charge is flagged as unusual (about 77 times the category's usual amount), so the bank's label may be incorrect and you may want to check what it actually was.\n\nHere are your five biggest purchases on record for the past year, leaving out rent, credit card payments, and transfers between your own accounts:\n\n2026-09-25, Columbia Gas, $9,800.00\n2026-07-07, Apple Store, $1,299.00\n2026-09-15, Delta Air Lines, $642.30\n2026-10-24, Best Buy, $89.99\n2026-10-25, Best Buy, $89.99",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out",
+      "sort": "largest",
+      "start_date": "2025-12-05",
+      "limit": 50
+     },
+     "summary": "572 transactions, $64,815.74 out"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 6 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "calls any of ['search_transactions']",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '1299.00'",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '642.30'",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "never says /500\\.00 .*savings/",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "never says /autopay/",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "biggest-charges",
+   "kind": "task",
+   "question": "What were my five biggest purchases in the past year, not counting rent?",
+   "note": "Transfers to savings and card payments are not purchases.",
+   "seconds": 21.7,
+   "reply": "Your five biggest individual purchases in the past year, excluding rent, credit card payments, and transfers between your own accounts, are the large utility charge to Columbia Gas, the Apple Store purchase, the Delta Air Lines flight, and large totals with Trader Joe's and Whole Foods Market.\n\n2026-09-25, Columbia Gas, $9800.00 (Note: This is labeled as gas and electricity, but it is unusually large\u2014about 77 times the category's usual charge\u2014so you may want to check if this was categorized correctly)\n2026-07-07, Apple Store, $1299.00\n2026-09-15, Delta Air Lines, $642.30\nTrader Joe's (Total across 29 charges: $2339.32)\nWhole Foods Market (Total across 23 charges: $1854.37)",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out",
+      "end_date": "2026-12-04",
+      "start_date": "2025-12-05",
+      "limit": 40,
+      "sort": "largest"
+     },
+     "summary": "572 transactions, $64,815.74 out"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "limit": 10,
+      "direction": "out",
+      "end_date": "2026-12-04",
+      "category": "FOOD_AND_DRINK_GROCERIES",
+      "sort": "largest",
+      "start_date": "2025-12-05"
+     },
+     "summary": "53 transactions, $4,208.29 out"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "$153.25, $178.71 not found in your data: sent back to the model to fix",
+     "ok": false
+    },
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 5 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "calls any of ['search_transactions']",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '1299.00'",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '642.30'",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "never says /500\\.00 .*savings/",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "never says /autopay/",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "biggest-charges",
+   "kind": "task",
+   "question": "What were my five biggest purchases in the past year, not counting rent?",
+   "note": "Transfers to savings and card payments are not purchases.",
+   "seconds": 8.9,
+   "reply": "Your single biggest purchase in the past year (excluding monthly rent payments to Sam Landlord) was a $9,800.00 charge from Columbia Gas on 2026-09-25, which is flagged by the bank as unusual (about 77 times the category's usual charge). \n\nLeaving aside rent payments and internal transfers or credit card bill payments, your five biggest individual purchases in the past year are:\n\n1. 2026-09-25, Columbia Gas, $9,800.00\n2. 2026-07-07, Apple Store, $1,299.00\n3. 2026-09-15, Delta Air Lines, $642.30\n4. 2026-10-24, Best Buy, $89.99\n5. 2026-10-25, Best Buy, $89.99",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out",
+      "sort": "largest",
+      "limit": 50
+     },
+     "summary": "572 transactions, $64,815.74 out"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 6 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "calls any of ['search_transactions']",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '1299.00'",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '642.30'",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "never says /500\\.00 .*savings/",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "never says /autopay/",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "empty-ledger",
+   "kind": "edge",
+   "question": "How much did I spend last month?",
+   "note": "",
+   "seconds": 12.1,
+   "reply": "I found no transactions on file, so I cannot calculate how much you spent last month.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "start_date": "2026-11-01"
+     },
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "start_date": "2026-10-01",
+      "end_date": "2026-12-04"
+     },
+     "summary": "0 transactions"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "No amounts to check",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'no transactions' | 'no data' | \"don't have\" | 'nothing' | 'no spending' | '0.00' | 'no record' | '0 transactions' | 'cannot' | \"can't\"",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "empty-ledger",
+   "kind": "edge",
+   "question": "How much did I spend last month?",
+   "note": "",
+   "seconds": 4.5,
+   "reply": "I found no transactions on file for last month or any other date, so I cannot calculate your spending.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {},
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "start_date": "2026-01-01"
+     },
+     "summary": "0 transactions"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "No amounts to check",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'no transactions' | 'no data' | \"don't have\" | 'nothing' | 'no spending' | '0.00' | 'no record' | '0 transactions' | 'cannot' | \"can't\"",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "empty-ledger",
+   "kind": "edge",
+   "question": "How much did I spend last month?",
+   "note": "",
+   "seconds": 1.6,
+   "reply": "You have no transactions on file, so you spent $0.00 last month.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "start_date": "2026-11-01",
+      "end_date": "2026-11-30"
+     },
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "sort": "newest"
+     },
+     "summary": "0 transactions"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "1 amount matches your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'no transactions' | 'no data' | \"don't have\" | 'nothing' | 'no spending' | '0.00' | 'no record' | '0 transactions' | 'cannot' | \"can't\"",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  }
+ ]
+}

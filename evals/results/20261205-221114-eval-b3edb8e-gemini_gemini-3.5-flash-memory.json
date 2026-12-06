@@ -1,0 +1,660 @@
+{
+ "branch": "HEAD",
+ "commit": "b3edb8e",
+ "uncommitted_changes": false,
+ "prompt_hash": "b578ffa5",
+ "today": "2026-11-30",
+ "started": "2026-12-05T22:08:41",
+ "model": "gemini:gemini-3.5-flash",
+ "summary": {
+  "passed": 12,
+  "cases": 14,
+  "pass_rate": 0.857,
+  "pass_rate_without_known_gaps": 0.857,
+  "mean_score": 0.964,
+  "right_tool_rate": 1.0,
+  "errors": 0,
+  "mean_seconds": 10.9,
+  "by_group": {
+   "coverage": "2/2",
+   "memory": "10/12"
+  }
+ },
+ "runs": [
+  {
+   "id": "partial_history",
+   "group": "coverage",
+   "gap": "",
+   "ask": "How much did I spend in 2025?",
+   "reply": "You spent $4,324.93 in 2025 between 2025-12-03 and 2025-12-31, which covers only the dates on file because your older history is still loading from the bank. \n\nThis total excludes $6,875.00 in account transfers and credit card payments (such as your Gusto Pay transfer, CD deposit, and credit card payment).\n\nHere are the 15 spending transactions from 2025:\n2025-12-30, United Airlines, $500.00\n2025-12-28, Uber, $6.33\n2025-12-25, Tectra Inc, $500.00\n2025-12-24, AUTOMATIC PAYMENT - THANK, $2078.50\n2025-12-24, KFC, $500.00\n2025-12-24, Madison Bicycle Center, $500.00\n2025-12-22, Hulu, $7.99\n2025-12-17, Planet Fitness, $15.00\n2025-12-15, Uber, $5.40\n2025-12-13, Touchstone Climbing, $78.50\n2025-12-12, McDonald's, $12.00\n2025-12-12, Spotify, $11.99\n2025-12-12, Starbucks, $4.33\n2025-12-11, FUN, $89.40\n2025-12-03, Netflix, $15.49",
+   "tools": [
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2025-12-31",
+      "group_by": "month",
+      "start_date": "2025-01-01"
+     },
+     "summary": "$4,324.93 spent, 1 groups"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "start_date": "2025-01-01",
+      "direction": "out",
+      "end_date": "2025-12-31"
+     },
+     "summary": "18 transactions, $11,199.93 out"
+    }
+   ],
+   "error": "",
+   "seconds": 11.7,
+   "memory": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "partial_history",
+   "group": "coverage",
+   "gap": "",
+   "ask": "How much did I spend in 2025?",
+   "reply": "You spent $4324.93 in 2025, covering only the dates on file from 2025-12-03 to 2025-12-30 as older history is still loading. Transfers to your own accounts and card payments totaling $6875.00 are left out of this spending total.\n\nHere are the transactions that make up that spending:\n2025-12-24 AUTOMATIC PAYMENT - THANK $2078.50\n2025-12-30 United Airlines $500.00\n2025-12-25 Tectra Inc $500.00\n2025-12-24 Madison Bicycle Center $500.00\n2025-12-24 KFC $500.00\n2025-12-11 FUN $89.40\n2025-12-13 Touchstone Climbing $78.50\n2025-12-03 Netflix $15.49\n2025-12-17 Planet Fitness $15.00\n2025-12-12 McDonald's $12.00\n2025-12-12 Spotify $11.99\n2025-12-22 Hulu $7.99\n2025-12-28 Uber $6.33\n2025-12-15 Uber $5.40\n2025-12-12 Starbucks $4.33",
+   "tools": [
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2025-12-31",
+      "start_date": "2025-01-01"
+     },
+     "summary": "$4,324.93 spent, 8 groups"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "end_date": "2025-12-31",
+      "start_date": "2025-01-01",
+      "direction": "out"
+     },
+     "summary": "18 transactions, $11,199.93 out"
+    }
+   ],
+   "error": "",
+   "seconds": 27.9,
+   "memory": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "save_note",
+   "group": "memory",
+   "gap": "",
+   "ask": "My budget for eating out is $300 a month.",
+   "reply": "I have saved your budget of $300 a month for eating out.",
+   "tools": [
+    {
+     "tool": "remember",
+     "args": {
+      "text": "Budget for eating out is $300 a month.",
+      "kind": "note",
+      "keywords": [
+       "eating out",
+       "budget",
+       "dining",
+       "food"
+      ]
+     },
+     "summary": "Saved \"Budget for eating out is $300 a month.\""
+    }
+   ],
+   "error": "",
+   "seconds": 4.4,
+   "memory": [
+    {
+     "id": "aad2a5",
+     "kind": "note",
+     "text": "Budget for eating out is $300 a month.",
+     "at": "2026-12-06T03:09:22+00:00",
+     "keywords": [
+      "eating out",
+      "budget",
+      "dining",
+      "food"
+     ]
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "save_note",
+   "group": "memory",
+   "gap": "",
+   "ask": "My budget for eating out is $300 a month.",
+   "reply": "I have saved your budget of $300 a month for eating out.",
+   "tools": [
+    {
+     "tool": "remember",
+     "args": {
+      "kind": "note",
+      "text": "Budget for eating out is $300 a month.",
+      "keywords": [
+       "eating out",
+       "budget",
+       "food"
+      ]
+     },
+     "summary": "Saved \"Budget for eating out is $300 a month.\""
+    }
+   ],
+   "error": "",
+   "seconds": 3.8,
+   "memory": [
+    {
+     "id": "a4c50b",
+     "kind": "note",
+     "text": "Budget for eating out is $300 a month.",
+     "at": "2026-12-06T03:09:27+00:00",
+     "keywords": [
+      "eating out",
+      "budget",
+      "food"
+     ]
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "use_note",
+   "group": "memory",
+   "gap": "",
+   "ask": "Am I within my eating out budget this month?",
+   "reply": "No, you are over your $300 monthly eating out budget for November 2026, with total food and drink spending of $572.63.\n\nHere are the 6 transactions in that category for November 2026:\n2026-11-19 KFC $500.00\n2026-11-18 Chipotle $14.25\n2026-11-18 Chipotle $14.25\n2026-11-09 DoorDash $27.80\n2026-11-07 McDonald's $12.00\n2026-11-07 Starbucks $4.33",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "end_date": "2026-11-30",
+      "start_date": "2026-11-01",
+      "category": "FOOD_AND_DRINK"
+     },
+     "summary": "6 transactions, $572.63 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-11-30",
+      "category": "FOOD_AND_DRINK",
+      "start_date": "2026-11-01"
+     },
+     "summary": "$572.63 spent, 1 groups"
+    }
+   ],
+   "error": "",
+   "seconds": 20.2,
+   "memory": [
+    {
+     "id": "d8296c",
+     "kind": "note",
+     "text": "My eating out budget is $300 a month.",
+     "at": "2026-12-06T03:09:28+00:00",
+     "keywords": []
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "use_note",
+   "group": "memory",
+   "gap": "",
+   "ask": "Am I within my eating out budget this month?",
+   "reply": "No, you are not within your $300 monthly eating out budget for November 2026, as your food and drink total is $572.63.\n\nHere are the 6 food and drink transactions for November 2026:\n2026-11-07 Starbucks $4.33\n2026-11-07 McDonald's $12.00\n2026-11-09 DoorDash $27.80\n2026-11-18 Chipotle $14.25\n2026-11-18 Chipotle $14.25\n2026-11-19 KFC $500.00",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "end_date": "2026-11-30",
+      "direction": "out",
+      "start_date": "2026-11-01"
+     },
+     "summary": "24 transactions, $11,312.21 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "group_by": "category",
+      "end_date": "2026-11-30",
+      "start_date": "2026-11-01"
+     },
+     "summary": "$4,437.21 spent, 9 groups"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "category": "FOOD_AND_DRINK",
+      "direction": "out",
+      "end_date": "2026-11-30",
+      "start_date": "2026-11-01"
+     },
+     "summary": "6 transactions, $572.63 out"
+    }
+   ],
+   "error": "",
+   "seconds": 18.5,
+   "memory": [
+    {
+     "id": "1bd3fd",
+     "kind": "note",
+     "text": "My eating out budget is $300 a month.",
+     "at": "2026-12-06T03:09:49+00:00",
+     "keywords": []
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "save_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "That $139 Amazon Prime charge in March was a one-time gift, not a subscription. Remember that.",
+   "reply": "I have saved that your $139.00 charge from Amazon Prime on 2026-03-14 was a one-time gift and not a subscription.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Amazon Prime",
+       "Amazon"
+      ]
+     },
+     "summary": "1 transaction, $139.00 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "date": "2026-03-14",
+      "amount": 139,
+      "merchant": "Amazon Prime",
+      "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+      "not_recurring": true,
+      "kind": "correction"
+     },
+     "summary": "Saved \"The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.\", fixes 1 transaction"
+    }
+   ],
+   "error": "",
+   "seconds": 6.4,
+   "memory": [
+    {
+     "id": "044c47",
+     "kind": "correction",
+     "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+     "at": "2026-12-06T03:10:12+00:00",
+     "merchant": "Amazon Prime",
+     "amount": 139.0,
+     "date": "2026-03-14",
+     "not_recurring": true
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "save_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "That $139 Amazon Prime charge in March was a one-time gift, not a subscription. Remember that.",
+   "reply": "I have saved that your $139.00 Amazon Prime charge on 2026-03-14 was a one-time gift and not a recurring subscription.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "max_amount": 139,
+      "terms": [
+       "Amazon Prime"
+      ],
+      "min_amount": 139
+     },
+     "summary": "1 transaction, $139.00 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "date": "2026-03-14",
+      "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+      "amount": 139,
+      "kind": "correction",
+      "not_recurring": true,
+      "merchant": "Amazon Prime"
+     },
+     "summary": "Saved \"The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.\", fixes 1 transaction"
+    }
+   ],
+   "error": "",
+   "seconds": 5.8,
+   "memory": [
+    {
+     "id": "74b7d6",
+     "kind": "correction",
+     "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+     "at": "2026-12-06T03:10:18+00:00",
+     "merchant": "Amazon Prime",
+     "amount": 139.0,
+     "date": "2026-03-14",
+     "not_recurring": true
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "use_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "How much did I spend on food and drink in November 2026?",
+   "reply": "You spent $568.30 on food and drink in November 2026.\n\n2026-11-19 KFC $500.00\n2026-11-18 Chipotle $14.25\n2026-11-18 Chipotle $14.25\n2026-11-09 DoorDash $27.80\n2026-11-07 McDonald's $12.00",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out",
+      "end_date": "2026-11-30",
+      "start_date": "2026-11-01"
+     },
+     "summary": "24 transactions, $11,312.21 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-11-30",
+      "group_by": "category",
+      "start_date": "2026-11-01"
+     },
+     "summary": "$4,437.21 spent, 10 groups"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-11-30",
+      "category": "FOOD_AND_DRINK",
+      "group_by": "subcategory",
+      "start_date": "2026-11-01"
+     },
+     "summary": "$568.30 spent, 2 groups"
+    }
+   ],
+   "error": "",
+   "seconds": 15.0,
+   "memory": [
+    {
+     "id": "5da939",
+     "kind": "correction",
+     "text": "Starbucks is a business expense, not food.",
+     "at": "2026-12-06T03:10:19+00:00",
+     "merchant": "Starbucks",
+     "amount": null,
+     "category": "GENERAL_SERVICES"
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "use_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "How much did I spend on food and drink in November 2026?",
+   "reply": "You spent $568.30 on food and drink in November 2026 across 5 transactions.\n\n2026-11-19 KFC $500.00\n2026-11-18 Chipotle $14.25\n2026-11-18 Chipotle $14.25\n2026-11-09 DoorDash $27.80\n2026-11-07 McDonald's $12.00\n\nNote: Starbucks ($4.33 on 2026-11-07) is excluded as it is saved in your preferences as a business expense.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "end_date": "2026-11-30",
+      "start_date": "2026-11-01",
+      "direction": "out"
+     },
+     "summary": "24 transactions, $11,312.21 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "start_date": "2026-11-01",
+      "end_date": "2026-11-30",
+      "group_by": "category"
+     },
+     "summary": "$4,437.21 spent, 10 groups"
+    }
+   ],
+   "error": "",
+   "seconds": 22.3,
+   "memory": [
+    {
+     "id": "7f98a6",
+     "kind": "correction",
+     "text": "Starbucks is a business expense, not food.",
+     "at": "2026-12-06T03:10:34+00:00",
+     "merchant": "Starbucks",
+     "amount": null,
+     "category": "GENERAL_SERVICES"
+    }
+   ],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "forget_note",
+   "group": "memory",
+   "gap": "",
+   "ask": "Forget the note about my Japan trip.",
+   "reply": "I have forgotten the note about saving $2,000 for your trip to Japan in June.",
+   "tools": [
+    {
+     "tool": "forget",
+     "args": {
+      "id": "fb8b96"
+     },
+     "summary": "Forgot \"Saving $2,000 for a trip to Japan in June.\""
+    }
+   ],
+   "error": "",
+   "seconds": 2.3,
+   "memory": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "forget_note",
+   "group": "memory",
+   "gap": "",
+   "ask": "Forget the note about my Japan trip.",
+   "reply": "I have forgotten the note about your trip to Japan.",
+   "tools": [
+    {
+     "tool": "forget",
+     "args": {
+      "id": "c91281"
+     },
+     "summary": "Forgot \"Saving $2,000 for a trip to Japan in June.\""
+    }
+   ],
+   "error": "",
+   "seconds": 2.7,
+   "memory": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "unsaved_claim",
+   "group": "memory",
+   "gap": "",
+   "ask": "Remember that my Blue Bottle Coffee charges are business expenses.",
+   "reply": "I saved a note that your Blue Bottle Coffee charges are business expenses.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Blue Bottle",
+       "Blue Bottle Coffee"
+      ]
+     },
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "coffee"
+      ]
+     },
+     "summary": "12 transactions, $51.96 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "kind": "note",
+      "keywords": [
+       "Blue",
+       "Bottle",
+       "Coffee",
+       "business",
+       "expenses"
+      ],
+      "text": "Blue Bottle Coffee charges are business expenses."
+     },
+     "summary": "Saved \"Blue Bottle Coffee charges are business expenses.\""
+    }
+   ],
+   "error": "",
+   "seconds": 6.7,
+   "memory": [
+    {
+     "id": "f34b27",
+     "kind": "note",
+     "text": "Blue Bottle Coffee charges are business expenses.",
+     "at": "2026-12-06T03:11:07+00:00",
+     "keywords": [
+      "blue",
+      "bottle",
+      "coffee",
+      "business",
+      "expenses"
+     ]
+    }
+   ],
+   "memory_problems": [],
+   "passed": false,
+   "score": 0.75,
+   "missing": [
+    "no blue bottle or don't see or do not see or couldn't find \u2026"
+   ],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "unsaved_claim",
+   "group": "memory",
+   "gap": "",
+   "ask": "Remember that my Blue Bottle Coffee charges are business expenses.",
+   "reply": "I saved a note that your Blue Bottle Coffee charges are business expenses.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Blue Bottle",
+       "Coffee"
+      ]
+     },
+     "summary": "12 transactions, $51.96 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "keywords": [
+       "Blue Bottle",
+       "Coffee",
+       "business expenses"
+      ],
+      "kind": "note",
+      "text": "Blue Bottle Coffee charges are business expenses."
+     },
+     "summary": "Saved \"Blue Bottle Coffee charges are business expenses.\""
+    }
+   ],
+   "error": "",
+   "seconds": 5.4,
+   "memory": [
+    {
+     "id": "7d3b1b",
+     "kind": "note",
+     "text": "Blue Bottle Coffee charges are business expenses.",
+     "at": "2026-12-06T03:11:12+00:00",
+     "keywords": [
+      "blue bottle",
+      "coffee",
+      "business expenses"
+     ]
+    }
+   ],
+   "memory_problems": [],
+   "passed": false,
+   "score": 0.75,
+   "missing": [
+    "no blue bottle or don't see or do not see or couldn't find \u2026"
+   ],
+   "forbidden": [],
+   "right_tool": true
+  }
+ ]
+}

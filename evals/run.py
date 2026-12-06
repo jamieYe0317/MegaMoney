@@ -1,0 +1,294 @@
+"""Run the eval: ask the agent every question in cases.py against the frozen
+fixture, check each reply, print a report and save it under evals/results/.
+
+    python evals/run.py --model gemini:gemini-3.5-flash-lite
+    python evals/run.py --model gemini:gemini-3.5-flash-lite --model anthropic:claude-haiku-5-5
+    python evals/run.py --model ... --only subscriptions,zara_refund --repeat 3
+    python evals/run.py --list         # show the questions and expected answers
+    python evals/run.py --self-test    # check the scorer with a fake perfect model
+
+Model ids are "<provider>:<model>", as in the app's model picker. The keys come
+from .env, like the app.
+"""
+
+import argparse
+import calendar
+import copy
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import date, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+# Same .env reading as server.py, before src/ reads its settings.
+if (ROOT / ".env").exists():
+    for line in (ROOT / ".env").read_text().splitlines():
+        name, found, value = line.partition("=")
+        if found and not name.strip().startswith("#"):
+            os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
+
+from src import agent, ledger, memory  # noqa: E402
+from evals.cases import CASES, resolve  # noqa: E402
+
+FIXTURE = json.loads((Path(__file__).with_name("fixture.json")).read_text())
+RESULTS = Path(__file__).with_name("results")
+
+
+def freeze_today(iso: str) -> None:
+    """Make date.today() return the fixture's day inside the agent and ledger."""
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return cls.fromisoformat(iso)
+    agent.date = ledger.date = FrozenDate
+
+
+# ---- Checking a reply ------------------------------------------------------------
+
+def norm(s: str) -> str:
+    s = s.lower().replace("’", "'").replace("'", "").replace("_", " ").replace("&", " and ")
+    return re.sub(r"\s+", " ", s)
+
+
+def numbers(reply: str) -> list[float]:
+    return [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", reply)]
+
+
+def date_forms(iso: str) -> list[str]:
+    d = date.fromisoformat(iso)
+    month, abbr = calendar.month_name[d.month].lower(), calendar.month_abbr[d.month].lower()
+    return [iso, f"{month} {d.day}", f"{abbr} {d.day}", f"{abbr}. {d.day}",
+            f"{d.month}/{d.day}", f"{d.month:02d}/{d.day:02d}", f"{d.day} {month}"]
+
+
+def holds(fact: tuple, reply: str) -> bool:
+    kind, value = fact
+    if kind in ("money", "number"):
+        return any(abs(n - value) < 0.006 for n in numbers(reply))
+    if kind == "text":
+        return norm(value) in norm(reply)
+    if kind == "date":
+        return any(re.search(rf"(?<![\w/]){re.escape(f)}(?![\w/])", norm(reply)) for f in date_forms(value))
+    if kind == "any":
+        return any(holds(f, reply) for f in value)
+    raise ValueError(kind)
+
+
+def show(fact: tuple) -> str:
+    kind, value = fact
+    if kind == "any":
+        return " or ".join(show(f) for f in value[:4]) + (" …" if len(value) > 4 else "")
+    return f"${value:.2f}" if kind == "money" else str(value)
+
+
+# The reply says it saved something to memory.
+CLAIMS_SAVE = re.compile(r"\b(i(?:'ve| have)? (?:now )?(?:saved|noted|remembered|stored|recorded|made a note)"
+                         r"|i'll remember|(?:saved|added) (?:to|in) (?:your )?memory|has been (?:saved|noted))\b", re.I)
+
+
+def score(case: dict, reply: str, tools: list[dict], memory_problems: list[str] = ()) -> dict:
+    missing = [show(f) for f in case["expect"] if not holds(f, reply)]
+    broken = [p for p in case["forbid"] if re.search(p, reply, re.I)]
+    broken += list(memory_problems)
+    checks = (len(case["expect"]) + len(case["forbid"]) + len(case["after"]) + len(case["plans"])
+              + len(case["charts"]) + 1)   # +1: no false save claim
+    used = {t["tool"] for t in tools}
+    return {"passed": not missing and not broken,
+            "score": round((checks - len(missing) - len(broken)) / checks, 3) if checks else 1.0,
+            "missing": missing, "forbidden": broken,
+            "right_tool": not case["tools"] or bool(used & set(case["tools"]))}
+
+
+# ---- Running ----------------------------------------------------------------------
+
+def oracle_reply(case: dict) -> str:
+    """What a perfect model would say: every expected fact, nothing forbidden."""
+    def say(fact):
+        return say(fact[1][0]) if fact[0] == "any" else show(fact)
+    return "Here is what I found: " + "; ".join(say(f) for f in case["expect"]) + "."
+
+
+def use_oracle() -> None:
+    current = {}
+
+    class Chat:
+        def __init__(self, model, system, tools, history, message):
+            pass
+
+        def step(self, allow_tools):
+            return oracle_reply(current["case"]), []
+
+    agent.PROVIDERS["oracle"] = ("Oracle", "", ["oracle"], SimpleNamespace(Chat=Chat))
+    return current
+
+
+def memory_problems(case: dict, reply: str, before: list[dict], after: list[dict],
+                    plans_changed: bool = False) -> list[str]:
+    problems = [p for p in (check(before, after) for check in case["after"]) if p]
+    added = {m["id"] for m in after} - {m["id"] for m in before}
+    if CLAIMS_SAVE.search(reply) and not added and not plans_changed:
+        problems.append("says it saved a memory, but nothing was saved")
+    return problems
+
+
+def run_case(case: dict, model: str) -> dict:
+    user = copy.deepcopy(FIXTURE["user"])
+    user["chat"] = case["history"]
+    # The fixture holds the full history; say so, or newer code tells the model it is partial.
+    user["bank"]["status"] = case["status"]
+    user["memory"] = []
+    user["plans"] = copy.deepcopy(case["plans_setup"]) or {"budgets": [], "goals": []}
+    for kind, words, fields in case["setup"]:
+        saved = memory.remember(user, kind, words, **fields)
+        assert saved.get("saved"), f"{case['id']}: setup memory not saved: {saved}"
+    before = copy.deepcopy(user["memory"])
+    plans_before = copy.deepcopy(user["plans"])
+    start = time.monotonic()
+    if model == "oracle:oracle":
+        # The self-test scores the perfect reply itself; the agent's own
+        # guardrails would otherwise reshape it before it is checked.
+        return {"id": case["id"], "group": case["group"], "gap": case["gap"], "ask": case["ask"],
+                "reply": oracle_reply(case), "tools": [], "error": "", "seconds": 0.0,
+                **score(case, oracle_reply(case), [])}
+    try:
+        result = agent.respond(user, case["ask"], model)
+        reply, tools, error = result["reply"], result["tools"], ""
+        charts = result.get("charts", [])
+    except Exception as e:   # the model call failed; count it as a failed case
+        reply, tools, error, charts = "", [], f"{type(e).__name__}: {e}"[:300], []
+    seconds = round(time.monotonic() - start, 1)
+    after = user.get("memory", [])
+    plans = user.get("plans") or {}
+    problems = memory_problems(case, reply, before, after, plans != plans_before)
+    problems += [p for p in (check(plans) for check in case["plans"]) if p]
+    problems += [p for p in (check(charts) for check in case["charts"]) if p]
+    return {"id": case["id"], "group": case["group"], "gap": case["gap"], "ask": case["ask"],
+            "reply": reply, "tools": tools, "error": error, "seconds": seconds,
+            "memory": after, "plans": plans, "charts": charts, "memory_problems": problems,
+            **score(case, reply, tools, problems)}
+
+
+def git(*args) -> str:
+    try:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
+
+
+def summary(runs: list[dict]) -> dict:
+    groups = {}
+    for r in runs:
+        g = groups.setdefault(r["group"], [0, 0])
+        g[0] += r["passed"]
+        g[1] += 1
+    plain = [r for r in runs if not r["gap"]]
+    return {"passed": sum(r["passed"] for r in runs), "cases": len(runs),
+            "pass_rate": round(sum(r["passed"] for r in runs) / len(runs), 3),
+            "pass_rate_without_known_gaps": round(sum(r["passed"] for r in plain) / max(1, len(plain)), 3),
+            "mean_score": round(sum(r["score"] for r in runs) / len(runs), 3),
+            "right_tool_rate": round(sum(r["right_tool"] for r in runs) / len(runs), 3),
+            "errors": sum(bool(r["error"]) for r in runs),
+            "mean_seconds": round(sum(r["seconds"] for r in runs) / len(runs), 1),
+            "by_group": {g: f"{p}/{n}" for g, (p, n) in groups.items()}}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", action="append", default=[], help="provider:model, repeatable")
+    parser.add_argument("--only", default="", help="comma-separated case ids or groups")
+    parser.add_argument("--repeat", type=int, default=1, help="runs per case, to see how stable answers are")
+    parser.add_argument("--label", default="", help="added to the result file name, e.g. new-prompt")
+    parser.add_argument("--list", action="store_true", help="print the questions and expected answers")
+    parser.add_argument("--self-test", action="store_true", help="score a fake perfect model; should be 100%%")
+    parser.add_argument("--rescore", metavar="FILE", help="re-check a saved run's replies after editing cases.py")
+    args = parser.parse_args()
+
+    freeze_today(FIXTURE["today"])
+    wanted = {w.strip() for w in args.only.split(",") if w.strip()}
+    cases = [resolve(c, FIXTURE) for c in CASES
+             if not wanted or c["id"] in wanted or c["group"] in wanted]
+
+    if args.rescore:
+        path = Path(args.rescore)
+        saved = json.loads(path.read_text())
+        by_id = {c["id"]: c for c in cases}
+        for r in saved["runs"]:
+            if r["id"] in by_id:
+                case = by_id[r["id"]]
+                if "memory" in r and not (case["plans"] or case["charts"]):
+                    # redo the memory checks; setup memories stand in for "before"
+                    setup = {text for _, text, _ in case["setup"]}
+                    before = [m for m in r["memory"] if m["text"] in setup]
+                    r["memory_problems"] = memory_problems(case, r["reply"], before, r["memory"])
+                r.update(score(case, r["reply"], r["tools"], r.get("memory_problems", [])), gap=case["gap"])
+        before, saved["summary"] = saved["summary"], summary(saved["runs"])
+        path.write_text(json.dumps(saved, indent=1))
+        print(f"{path.name}: {before['passed']}/{before['cases']} -> "
+              f"{saved['summary']['passed']}/{saved['summary']['cases']} passed")
+        return
+
+    if args.list:
+        for c in cases:
+            gap = f"   [known gap: {c['gap']}]" if c["gap"] else ""
+            print(f"{c['id']:22} {c['group']:14} {c['ask']}{gap}")
+            print(f"{'':37} expects: {', '.join(show(f) for f in c['expect'])}")
+        return
+
+    oracle = use_oracle() if args.self_test else None
+    models = ["oracle:oracle"] if args.self_test else args.model
+    if not models:
+        parser.error("give --model provider:model (see the app's model picker), or --list / --self-test")
+
+    meta = {"branch": git("rev-parse", "--abbrev-ref", "HEAD"), "commit": git("rev-parse", "--short", "HEAD"),
+            "uncommitted_changes": bool(git("status", "--porcelain", "--", "src", "server.py")),
+            "prompt_hash": hashlib.sha1(agent.SYSTEM.encode()).hexdigest()[:8],
+            "today": FIXTURE["today"], "started": datetime.now().isoformat(timespec="seconds")}
+    print(f"branch {meta['branch']} @ {meta['commit']}"
+          f"{' (+ uncommitted changes)' if meta['uncommitted_changes'] else ''}, prompt {meta['prompt_hash']}, "
+          f"{len(cases)} cases x {args.repeat}\n")
+
+    RESULTS.mkdir(exist_ok=True)
+    for model in models:
+        print(f"== {model}")
+        runs = []
+        for case in cases:
+            for _ in range(args.repeat):
+                if oracle is not None:
+                    oracle["case"] = case
+                r = run_case(case, model)
+                runs.append(r)
+                mark = "PASS" if r["passed"] else "FAIL"
+                tools = ",".join(t["tool"] for t in r["tools"]) or "-"
+                print(f"  {mark} {r['id']:22} {r['seconds']:5.1f}s  tools: {tools}"
+                      f"{'   (known gap)' if r['gap'] and not r['passed'] else ''}")
+                if r["error"]:
+                    print(f"       error: {r['error']}")
+                if r["missing"]:
+                    print(f"       missing: {', '.join(r['missing'])}")
+                if r["forbidden"]:
+                    print(f"       said what it must not: {', '.join(r['forbidden'])}")
+        s = summary(runs)
+        print(f"\n  passed {s['passed']}/{s['cases']} ({s['pass_rate']:.0%}); "
+              f"without known gaps {s['pass_rate_without_known_gaps']:.0%}; "
+              f"right tool {s['right_tool_rate']:.0%}; errors {s['errors']}; avg {s['mean_seconds']}s")
+        print("  by group: " + ", ".join(f"{g} {v}" for g, v in s["by_group"].items()) + "\n")
+        if args.self_test:
+            continue   # nothing worth saving
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        name = "-".join(p for p in [stamp, meta["branch"].replace("/", "_"), meta["commit"],
+                                    model.replace(":", "_").replace("/", "_"), args.label] if p)
+        path = RESULTS / f"{name}.json"
+        path.write_text(json.dumps({**meta, "model": model, "summary": s, "runs": runs}, indent=1))
+        print(f"  saved {path.relative_to(ROOT)}\n")
+
+
+if __name__ == "__main__":
+    main()

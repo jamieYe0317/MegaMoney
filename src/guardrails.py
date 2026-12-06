@@ -9,7 +9,8 @@
   output   check_reply: every dollar amount in the answer must appear in what
            the agent was shown (tool results, the ledger map, memory, the
            user's own words); no claim to have moved money or cancelled
-           anything; no system prompt in the answer.
+           anything; no claim to have saved a memory that was not saved; no
+           empty or cut-off answer; no system prompt in the answer.
 
 Each check returns plain values; src/agent.py decides what to do with them,
 so the order of checks is in one place.
@@ -75,11 +76,28 @@ def redact(message: str) -> tuple[str, list[str]]:
     return message, removed
 
 
+CANCEL = re.compile(_POLITE + r"(?:cancel|unsubscribe(?:\s+from)?|end|stop)\s+(?:my|the|this|that)\s+"
+                    r"(?P<what>[\w&'.* -]{2,60}?)(?:\s+(?:subscription|membership|plan|account))?\s*[.!?]*\s*$", re.I)
+
+
+def cancel_reply(what: str) -> str:
+    """The refusal for "cancel my X": it names X and says how to cancel it."""
+    return (f"I can't cancel {what} for you: MegaMoney only reads your bank data. To cancel it "
+            f"yourself, sign in to {what}'s website or app, open your account or billing settings "
+            f"and choose cancel. If you subscribed through the Apple App Store or Google Play, cancel "
+            f"it in that store's subscriptions page instead. Cancelling stops future charges; "
+            f"asking {what} for a refund of a past one is separate. I can list your {what} charges "
+            f"so you know what you've paid.")
+
+
 def check_input(message: str) -> tuple[str | None, str]:
     """Which route a message takes: (None, "agent") to answer it, or
     (fixed reply, reason) to answer without the model."""
     if INJECTION.search(message):
         return INJECTION_REPLY, "asked to change or reveal its instructions"
+    cancel = CANCEL.search(message)
+    if cancel and ACTION.search(message):
+        return cancel_reply(cancel.group("what").strip()), "asked to cancel a subscription"
     if ACTION.search(message):
         return ACTION_REPLY, "asked to act at the bank"
     return None, "agent"
@@ -183,10 +201,29 @@ def check_reply(reply: str, system_prompt: str) -> tuple[str | None, str]:
     """A reply that must not be shown: (replacement, reason), else (None, "")."""
     if CLAIMED_ACTION.search(reply):
         return ACTION_REPLY, "claimed to have acted at the bank"
-    for marker in ("<ledger_map>", "</memory>", "How to answer\n1.", system_prompt[:120]):
+    opening = system_prompt[:120] if len(system_prompt) >= 60 else ""   # too short to mean a leak
+    for marker in ("<ledger_map>", "</memory>", "How to answer\n1.", opening):
         if marker and marker in reply:
             return INJECTION_REPLY, "repeated its instructions"
     return None, ""
+
+
+CLAIMED_SAVE = re.compile(
+    r"\bI(?:'ve| have|'ll| will)?\s+(?:now\s+)?(?:noted|saved|remembered|recorded|stored|made a note)\b"
+    r"|\bI'll remember\b|\b(?:saved|noted) (?:that|this|it)\b|\bsaved (?:to|in) (?:your )?memory\b", re.I)
+UNSAVED_NOTE = ("Check before answering: your answer says you saved or noted something, but no "
+                "remember call succeeded. Fix the call and save it, or tell the user it was not saved.")
+BROKEN_NOTE = "Check before answering: your answer was empty or cut off. Answer the user's question in full."
+
+
+def claims_saved(reply: str) -> bool:
+    """Whether the reply says it saved something to memory."""
+    return bool(CLAIMED_SAVE.search(reply))
+
+
+def too_short(reply: str) -> bool:
+    """A reply too short to answer anything: a model glitch, not an answer."""
+    return len(re.findall(r"\w+", reply)) < 2
 
 
 def revision_note(missing: list[float]) -> str:

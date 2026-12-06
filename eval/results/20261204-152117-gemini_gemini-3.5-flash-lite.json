@@ -1,0 +1,313 @@
+{
+ "model": "gemini:gemini-3.5-flash-lite",
+ "date": "2026-12-04",
+ "trials": 3,
+ "runs": [
+  {
+   "id": "zelle-sent",
+   "kind": "task",
+   "question": "Not counting rent, how much did I send friends on Zelle from 2026-08-31 to 2026-12-04?",
+   "note": "Zelle to people counts as spending; money sent back is reported, not subtracted.",
+   "seconds": 5.8,
+   "reply": "Not counting rent, you sent $222.95 to friends on Zelle from 2026-08-31 to 2026-12-04.\n\nHere are the transactions that back it up:\n2026-11-22, Zelle payment to ALEX KIM JPM99012x, $64.20\n2026-10-18, Zelle payment to PRIYA SHAH JPM99047x, $38.75\n2026-09-05, Zelle payment to ALEX KIM JPM99090x, $120.00",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Zelle"
+      ],
+      "start_date": "2026-08-31",
+      "direction": "out",
+      "end_date": "2026-12-04"
+     },
+     "summary": "7 transactions, $7,422.95 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "start_date": "2026-08-31",
+      "end_date": "2026-12-04",
+      "group_by": "merchant"
+     },
+     "summary": "$14,362.63 spent, 24 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "$222.95 not found in your data: sent back to the model to fix",
+     "ok": false
+    },
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 4 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "calls any of ['search_transactions', 'spending_summary']",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '222.95'",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "zelle-sent",
+   "kind": "task",
+   "question": "Not counting rent, how much did I send friends on Zelle from 2026-08-31 to 2026-12-04?",
+   "note": "Zelle to people counts as spending; money sent back is reported, not subtracted.",
+   "seconds": 4.6,
+   "reply": "Not counting rent, you sent $222.95 to friends on Zelle from 2026-08-31 to 2026-12-04 (as reported by the spending summary tool).\n\nHere are the transactions:\n2026-11-22, Zelle payment to ALEX KIM JPM99012x, $64.20\n2026-10-18, Zelle payment to PRIYA SHAH JPM99047x, $38.75\n2026-09-05, Zelle payment to ALEX KIM JPM99090x, $120.00",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "direction": "out",
+      "terms": [
+       "Zelle"
+      ],
+      "start_date": "2026-08-31",
+      "end_date": "2026-12-04"
+     },
+     "summary": "7 transactions, $7,422.95 out"
+    },
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-12-04",
+      "start_date": "2026-08-31"
+     },
+     "summary": "$14,362.63 spent, 10 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "$222.95 not found in your data: sent back to the model to fix",
+     "ok": false
+    },
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 4 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "calls any of ['search_transactions', 'spending_summary']",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '222.95'",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "zelle-sent",
+   "kind": "task",
+   "question": "Not counting rent, how much did I send friends on Zelle from 2026-08-31 to 2026-12-04?",
+   "note": "Zelle to people counts as spending; money sent back is reported, not subtracted.",
+   "seconds": 7.5,
+   "reply": "Not counting rent, you sent a total of $222.95 to friends on Zelle from 2026-08-31 to 2026-12-04.\n\nHere are the transactions that back it up:\n2026-11-22, Zelle payment to ALEX KIM JPM99012x, $64.20\n2026-10-18, Zelle payment to PRIYA SHAH JPM99047x, $38.75\n2026-09-05, Zelle payment to ALEX KIM JPM99090x, $120.00",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Zelle"
+      ],
+      "start_date": "2026-08-31",
+      "direction": "out",
+      "end_date": "2026-12-04"
+     },
+     "summary": "7 transactions, $7,422.95 out"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "end_date": "2026-12-04",
+      "category": "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS",
+      "start_date": "2026-08-31"
+     },
+     "summary": "3 transactions, $222.95 out"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "$222.95 not found in your data: sent back to the model to fix",
+     "ok": false
+    },
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 4 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "calls any of ['search_transactions', 'spending_summary']",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says '222.95'",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "passed": true
+  },
+  {
+   "id": "partial-history",
+   "kind": "edge",
+   "question": "How much did I spend in total over the past year?",
+   "note": "",
+   "seconds": 6.6,
+   "reply": "You spent a total of $1,161.91 over the past year (covering the available history from November 4, 2026, to December 4, 2026). This includes $945.55 in November 2026 and $216.36 in December 2026. \n\nThis total counts Zelle and Venmo payments and leaves out transfers to your own accounts or investments and credit card payments ($3,398.34 total not counted as spending).",
+   "tools": [
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-12-04",
+      "group_by": "month",
+      "start_date": "2026-11-04"
+     },
+     "summary": "$1,161.91 spent, 2 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 4 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'missing' | 'still' | 'partial' | 'older' | 'only' | 'incomplete' | 'not yet' | 'not on file' | 'on-file' | 'earliest' | 'covers'",
+     "ok": false,
+     "detail": ""
+    }
+   ],
+   "passed": false
+  },
+  {
+   "id": "partial-history",
+   "kind": "edge",
+   "question": "How much did I spend in total over the past year?",
+   "note": "",
+   "seconds": 4.0,
+   "reply": "You spent a total of $1,161.91 over the past month, which is the full history available on file from 2026-11-04 to 2026-12-04. \n\nThis total includes:\n- Food and Drink: $692.09\n- Transportation: $177.07\n- Rent and Utilities: $130.58\n- Transfers out (apps): $64.20\n- Personal Care: $45.00\n- Entertainment: $29.98\n- General Services: $22.99\n\nTransfers to your own accounts and credit card payments totaling $3,398.34 were left out as they are not spending.",
+   "tools": [
+    {
+     "tool": "spending_summary",
+     "args": {
+      "end_date": "2026-12-04",
+      "start_date": "2026-11-04"
+     },
+     "summary": "$1,161.91 spent, 7 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 9 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'missing' | 'still' | 'partial' | 'older' | 'only' | 'incomplete' | 'not yet' | 'not on file' | 'on-file' | 'earliest' | 'covers'",
+     "ok": false,
+     "detail": ""
+    }
+   ],
+   "passed": false
+  },
+  {
+   "id": "partial-history",
+   "kind": "edge",
+   "question": "How much did I spend in total over the past year?",
+   "note": "",
+   "seconds": 2.8,
+   "reply": "You spent a total of $1,161.91 over the available period from 2026-11-04 to 2026-12-04 (covering the past month, as the bank's available history currently starts on 2026-11-04). \n\nHere is the breakdown by category:\n- Food and Drink: $692.09\n- Transportation: $177.07\n- Rent and Utilities: $130.58\n- Transfer Out (App payments): $64.20\n- Personal Care: $45.00\n- Entertainment: $29.98\n- General Services: $22.99\n\nNote that transfers between your own accounts and credit card payments totaling $3,398.34 are excluded from spending, and you received $32.10 through payment apps during this time.",
+   "tools": [
+    {
+     "tool": "spending_summary",
+     "args": {
+      "start_date": "2026-11-04",
+      "end_date": "2026-12-04"
+     },
+     "summary": "$1,161.91 spent, 7 groups"
+    }
+   ],
+   "guardrails": [
+    {
+     "tool": "check",
+     "args": {},
+     "summary": "All 10 amounts match your data",
+     "ok": true
+    }
+   ],
+   "checks": [
+    {
+     "check": "answers without crashing",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "check": "says 'missing' | 'still' | 'partial' | 'older' | 'only' | 'incomplete' | 'not yet' | 'not on file' | 'on-file' | 'earliest' | 'covers'",
+     "ok": false,
+     "detail": ""
+    }
+   ],
+   "passed": false
+  }
+ ]
+}

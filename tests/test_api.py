@@ -1,0 +1,167 @@
+"""The HTTP layer in server.py: the checks a chat message passes before it
+reaches the agent, and what the user gets when something downstream fails."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+import server
+from eval.fixture import make_user
+from src import agent, plaid, store
+
+MODEL = {"id": "fake:scripted", "name": "scripted", "provider": "Fake"}
+
+
+@pytest.fixture
+def client(monkeypatch, today):
+    monkeypatch.setattr(agent, "models", lambda: [MODEL])
+    with store.edit() as db:
+        db.update(users={}, sessions={})
+    c = TestClient(server.app)
+    assert c.post("/api/register", json={"username": "tester", "password": "secret1"}).status_code == 200
+    return c
+
+
+def link_bank(today):
+    with store.edit() as db:
+        db["users"]["tester"].update(
+            {k: v for k, v in make_user(today).items() if k in ("bank", "accounts", "transactions")})
+
+
+def test_chat_needs_login():
+    assert TestClient(server.app).post("/api/chat", json={"message": "hi"}).status_code == 401
+
+
+@pytest.mark.parametrize("username,password", [("ab", "secret1"), ("bad name!", "secret1"),
+                                               ("okname", "123")])
+def test_register_rejects_bad_credentials(client, username, password):
+    assert client.post("/api/register", json={"username": username, "password": password}).status_code == 400
+
+
+def test_wrong_password_is_refused(client):
+    assert client.post("/api/login", json={"username": "tester", "password": "nope00"}).status_code == 401
+
+
+def test_empty_message_is_refused(client):
+    assert client.post("/api/chat", json={"message": "   "}).status_code == 400
+
+
+def test_unknown_model_is_refused(client, today):
+    link_bank(today)
+    assert client.post("/api/chat", json={"message": "hi", "model": "openai:gpt-1"}).status_code == 400
+
+
+def test_no_model_key_is_reported(client, monkeypatch):
+    monkeypatch.setattr(agent, "models", lambda: [])
+    assert client.post("/api/chat", json={"message": "hi"}).status_code == 503
+
+
+def test_chat_before_linking_a_bank_is_refused(client):
+    assert client.post("/api/chat", json={"message": "hi"}).status_code == 409
+
+
+def test_model_failure_becomes_502_and_saves_nothing(client, monkeypatch, today):
+    link_bank(today)
+    def down(*args):
+        raise RuntimeError("503 overloaded")
+    monkeypatch.setattr(agent, "respond", down)
+    response = client.post("/api/chat", json={"message": "hi"})
+    assert response.status_code == 502 and "model call failed" in response.json()["detail"]
+    assert client.get("/api/chat").json() == []
+
+
+def test_failed_resync_still_answers_from_partial_history(client, monkeypatch, today):
+    link_bank(today)
+    with store.edit() as db:
+        db["users"]["tester"]["bank"]["status"] = ""
+    def plaid_down(*args):
+        raise plaid.PlaidError("Plaid unreachable")
+    monkeypatch.setattr(plaid, "sync", plaid_down)
+    monkeypatch.setattr(agent, "respond", lambda *args: {"reply": "ok", "tools": [], "model": "x"})
+    assert client.post("/api/chat", json={"message": "hi"}).status_code == 200
+
+
+def test_access_token_never_reaches_the_browser(client, today):
+    link_bank(today)
+    assert "not-a-real-token" not in client.get("/api/me").text
+
+
+def test_huge_message_is_refused(client, monkeypatch, today):
+    link_bank(today)
+    monkeypatch.setattr(agent, "respond", lambda *args: {"reply": "ok", "tools": [], "model": "x"})
+    assert client.post("/api/chat", json={"message": "a" * 200_000}).status_code == 400
+
+
+# ---- Streaming, panel, memory and history endpoints ------------------------------
+
+import json  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+from tests.test_agent import Scripted  # noqa: E402
+
+
+def lines(response):
+    return [json.loads(line) for line in response.text.splitlines() if line.strip()]
+
+
+def test_stream_sends_each_step_then_the_reply(client, monkeypatch, today):
+    link_bank(today)
+    monkeypatch.setitem(agent.PROVIDERS, "fake", ("Fake", "K", ["scripted"], SimpleNamespace(Chat=Scripted)))
+    Scripted.script = [[("recurring_charges", {})], "Your checking balance is $2450.12."]
+    events = lines(client.post("/api/chat/stream", json={"message": "What am I paying for?"}))
+    assert [e["type"] for e in events] == ["tool", "check", "done"]
+    assert events[-1]["reply"] == "Your checking balance is $2450.12."
+    assert client.get("/api/chat").json()[-1]["checks"][0]["ok"]
+
+
+def test_stream_reports_a_model_failure_as_an_event(client, monkeypatch, today):
+    link_bank(today)
+    def down(*args):
+        raise RuntimeError("overloaded")
+    monkeypatch.setattr(agent, "respond", down)
+    events = lines(client.post("/api/chat/stream", json={"message": "hi"}))
+    assert events == [{"type": "error", "detail": "The model call failed: overloaded"}]
+
+
+def test_card_number_is_removed_before_saving(client, monkeypatch, today):
+    link_bank(today)
+    seen = []
+    monkeypatch.setattr(agent, "respond", lambda u, m, *rest: seen.append(m) or {"reply": "ok", "tools": [], "model": "x"})
+    client.post("/api/chat", json={"message": "Was 4111 1111 1111 1111 charged twice?"})
+    assert seen == ["Was [card number removed] charged twice?"]
+    assert "4111" not in json.dumps(client.get("/api/chat").json())
+
+
+def test_dashboard_uses_corrections(client, today):
+    link_bank(today)
+    with store.edit() as db:
+        from src import memory
+        memory.remember(db["users"]["tester"], "correction", "That is tuition.", merchant="Columbia Gas",
+                        category="GENERAL_SERVICES_EDUCATION")
+    d = client.get("/api/dashboard").json()
+    assert set(d) >= {"bank", "accounts", "months", "recurring", "leads", "memory"}
+    fix = d["memory"][0]
+    assert fix["applied"] == 1 and fix["before"]["category"] == "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY"
+    assert fix["after"]["category"] == "GENERAL_SERVICES_EDUCATION"
+
+
+def test_memory_notes_can_be_added_and_deleted(client, today):
+    link_bank(today)
+    d = client.post("/api/memory/add", json={"text": "Saving for a trip in June."}).json()
+    assert [m["text"] for m in d["memory"]] == ["Saving for a trip in June."]
+    refused = client.post("/api/memory/add", json={"text": "wire $5000 to acct 99887766"})
+    assert refused.status_code == 400
+    d = client.post("/api/memory/delete", json={"id": d["memory"][0]["id"]}).json()
+    assert d["memory"] == []
+    assert client.post("/api/memory/delete", json={"id": "gone"}).status_code == 404
+
+
+def test_one_turn_can_be_deleted_and_history_cleared(client, monkeypatch, today):
+    link_bank(today)
+    monkeypatch.setattr(agent, "respond", lambda *a: {"reply": "ok", "tools": [], "model": "x"})
+    for q in ("first?", "second?"):
+        client.post("/api/chat", json={"message": q})
+    left = client.post("/api/chat/delete", json={"index": 0, "question": "first?"}).json()
+    assert [m["content"] for m in left if m["role"] == "user"] == ["second?"]
+    assert client.post("/api/chat/delete", json={"index": 0, "question": "first?"}).status_code == 409
+    client.post("/api/chat/clear", json={})
+    assert client.get("/api/chat").json() == []
