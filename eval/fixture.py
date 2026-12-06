@@ -1,12 +1,18 @@
-"""A made-up bank customer with a year of history, for tests and evals.
+"""A made-up bank customer with a year of history, built for the tests.
+
+This is test data, not a grading suite: the offline tests in tests/ run the
+ledger, memory, guardrails and the agent loop against this person. The live
+eval, which asks a real model questions and scores the replies, is in evals/
+and uses its own frozen fixture.json.
+
 
 Every planted fact below is something a case checks: subscriptions (one with a
 price rise, one cancelled, one yearly, one whose amount varies), bank fees, a
 doubled charge, big one-off purchases, rent paid by Zelle, transfers between
 the user's own accounts, Zelle payments to friends and money they sent back, a
 tuition payment Plaid mislabels as a gas bill, and two bank lines carrying
-prompt injections (one tries to plant a memory). Transactions are built in Plaid's shape and go through
-ledger.trim, the same cleaning the real sync uses.
+prompt injections (one tries to plant a memory). Transactions are built in
+Plaid's shape and go through ledger.trim, the same cleaning the real sync uses.
 
 Dates count back from `today`, so the ledger always ends today. Numbers that
 depend on the date (last month's spending, say) are computed from the ledger
