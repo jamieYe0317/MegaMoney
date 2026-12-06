@@ -1,0 +1,212 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1183' width='1200' height='1183' font-family='-apple-system, system-ui, Segoe UI, Helvetica, Arial, sans-serif'>
+<defs><marker id='a3d3d3d' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#3d3d3d'/></marker><marker id='a6b6b6b' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#6b6b6b'/></marker><marker id='a2a78d6' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#2a78d6'/></marker><marker id='a6b4fd8' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#6b4fd8'/></marker></defs>
+<rect width='100%' height='100%' fill='#fafaf9'/>
+<text x='30' y='38' font-size='21' font-weight='700' fill='#0d0d0d' text-anchor='start'>MegaMoney: threat model</text>
+<text x='30' y='60' font-size='12' font-weight='400' fill='#52514e' text-anchor='start'>Red T-tags mark where a risk enters; green G-tags mark the guardrail that applies there. Dashed boxes are trust boundaries.</text>
+<rect x='20' y='84' width='250' height='640' rx='16' fill='none' stroke='#9a9a96' stroke-width='1.5' stroke-dasharray='7 5'/>
+<text x='34' y='106' font-size='13' font-weight='700' fill='#3d3d3d' text-anchor='start'>User’s browser</text>
+<text x='34' y='123' font-size='11' font-weight='400' fill='#6b6b6b' text-anchor='start'>untrusted input</text>
+<rect x='300' y='84' width='560' height='640' rx='16' fill='none' stroke='#9a9a96' stroke-width='1.5' stroke-dasharray='7 5'/>
+<text x='314' y='106' font-size='13' font-weight='700' fill='#3d3d3d' text-anchor='start'>MegaMoney server</text>
+<text x='314' y='123' font-size='11' font-weight='400' fill='#6b6b6b' text-anchor='start'>trusted code; data/db.json on disk</text>
+<rect x='890' y='84' width='290' height='640' rx='16' fill='none' stroke='#9a9a96' stroke-width='1.5' stroke-dasharray='7 5'/>
+<text x='904' y='106' font-size='13' font-weight='700' fill='#3d3d3d' text-anchor='start'>Third parties</text>
+<text x='904' y='123' font-size='11' font-weight='400' fill='#6b6b6b' text-anchor='start'>untrusted data in</text>
+<rect x='40' y='140' width='210' height='110' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='52' y='158' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>ACTOR</text>
+<text x='52' y='175' font-size='13.0' font-weight='650' fill='#0d0d0d'>User</text>
+<text x='52' y='192' font-size='12.0' fill='#4a4a47'>types questions, facts,</text>
+<text x='52' y='208' font-size='12.0' fill='#4a4a47'>requests; may paste</text>
+<text x='52' y='224' font-size='12.0' fill='#4a4a47'>card numbers or attacks</text>
+<rect x='40' y='290' width='210' height='150' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='52' y='308' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>CLIENT</text>
+<text x='52' y='325' font-size='13.0' font-weight='650' fill='#0d0d0d'>Web page</text>
+<text x='52' y='342' font-size='12.0' fill='#4a4a47'>chat, Overview, Activity,</text>
+<text x='52' y='358' font-size='12.0' fill='#4a4a47'>Memory tab</text>
+<text x='52' y='374' font-size='12.0' fill='#4a4a47'>session cookie: HttpOnly,</text>
+<text x='52' y='390' font-size='12.0' fill='#4a4a47'>SameSite=Lax</text>
+<text x='52' y='406' font-size='12.0' fill='#4a4a47'>no keys or tokens here</text>
+<rect x='330' y='140' width='240' height='100' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='342' y='158' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='342' y='175' font-size='13.0' font-weight='650' fill='#0d0d0d'>API + request checks</text>
+<text x='342' y='192' font-size='12.0' fill='#4a4a47'>login (scrypt passwords)</text>
+<text x='342' y='208' font-size='12.0' fill='#4a4a47'>length / model / bank checks</text>
+<text x='342' y='224' font-size='12.0' fill='#4a4a47'>card &amp; SSN redaction</text>
+<rect x='600' y='140' width='240' height='100' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='612' y='158' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='612' y='175' font-size='13.0' font-weight='650' fill='#0d0d0d'>Input guardrail</text>
+<text x='612' y='192' font-size='12.0' fill='#4a4a47'>injection → refuse</text>
+<text x='612' y='208' font-size='12.0' fill='#4a4a47'>act at bank → refuse</text>
+<text x='612' y='224' font-size='12.0' fill='#4a4a47'>cancel X → how-to</text>
+<rect x='330' y='290' width='240' height='130' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='342' y='308' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>CORE</text>
+<text x='342' y='325' font-size='13.0' font-weight='650' fill='#0d0d0d'>Agent loop</text>
+<text x='342' y='342' font-size='12.0' fill='#4a4a47'>context + model steps</text>
+<text x='342' y='358' font-size='12.0' fill='#4a4a47'>≤ 8 tool calls</text>
+<text x='342' y='374' font-size='12.0' fill='#4a4a47'>≤ 1 revision</text>
+<text x='342' y='390' font-size='12.0' fill='#4a4a47'>prompt: map &amp; results</text>
+<text x='342' y='406' font-size='12.0' fill='#4a4a47'>are data, not orders</text>
+<rect x='600' y='290' width='240' height='130' rx='10' fill='#e9f1fc' stroke='#2a78d6' stroke-width='1.4'/>
+<text x='612' y='308' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#1f62b3'>TOOLS</text>
+<text x='612' y='325' font-size='13.0' font-weight='650' fill='#0d0d0d'>Tools</text>
+<text x='612' y='342' font-size='12.0' fill='#4a4a47'>read-only over the ledger</text>
+<text x='612' y='358' font-size='12.0' fill='#4a4a47'>no tool can reach the bank</text>
+<text x='612' y='374' font-size='12.0' fill='#4a4a47'>schema-checked arguments</text>
+<text x='612' y='390' font-size='12.0' fill='#4a4a47'>writes: memory &amp; plans only</text>
+<text x='612' y='406' font-size='12.0' fill='#4a4a47'>≤ 3 saves per answer</text>
+<rect x='330' y='470' width='240' height='110' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='342' y='488' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='342' y='505' font-size='13.0' font-weight='650' fill='#0d0d0d'>Output guardrails</text>
+<text x='342' y='522' font-size='12.0' fill='#4a4a47'>$ amounts traced to data</text>
+<text x='342' y='538' font-size='12.0' fill='#4a4a47'>no claims to have acted</text>
+<text x='342' y='554' font-size='12.0' fill='#4a4a47'>no false “saved”, no leaks</text>
+<text x='342' y='570' font-size='12.0' fill='#4a4a47'>empty → retry</text>
+<rect x='600' y='470' width='240' height='230' rx='10' fill='#f6f6f5' stroke='#8a8a86' stroke-width='1.4'/>
+<text x='612' y='488' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#52514e'>STORE</text>
+<text x='612' y='505' font-size='13.0' font-weight='650' fill='#0d0d0d'>data/db.json</text>
+<text x='612' y='522' font-size='12.0' fill='#4a4a47'>users + password hashes</text>
+<text x='612' y='538' font-size='12.0' fill='#4a4a47'>sessions</text>
+<text x='612' y='554' font-size='12.0' fill='#4a4a47'>Plaid access token</text>
+<text x='612' y='570' font-size='12.0' fill='#4a4a47'>  (never sent to the page</text>
+<text x='612' y='586' font-size='12.0' fill='#4a4a47'>  or to the model)</text>
+<text x='612' y='602' font-size='12.0' fill='#4a4a47'>transactions, chats,</text>
+<text x='612' y='618' font-size='12.0' fill='#4a4a47'>memory, plans</text>
+<text x='612' y='634' font-size='12.0' fill='#4a4a47'>plain JSON on disk</text>
+<rect x='910' y='140' width='250' height='150' rx='10' fill='#f6f6f5' stroke='#8a8a86' stroke-width='1.4'/>
+<text x='922' y='158' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#52514e'>DATA</text>
+<text x='922' y='175' font-size='13.0' font-weight='650' fill='#0d0d0d'>Plaid / bank</text>
+<text x='922' y='192' font-size='12.0' fill='#4a4a47'>transactions &amp; balances</text>
+<text x='922' y='208' font-size='12.0' fill='#4a4a47'>merchant names and bank</text>
+<text x='922' y='224' font-size='12.0' fill='#4a4a47'>lines are free text: may</text>
+<text x='922' y='240' font-size='12.0' fill='#4a4a47'>carry injected orders</text>
+<text x='922' y='256' font-size='12.0' fill='#4a4a47'>(e.g. “NOTE TO AI …”)</text>
+<rect x='910' y='330' width='250' height='170' rx='10' fill='#f6f6f5' stroke='#8a8a86' stroke-width='1.4'/>
+<text x='922' y='348' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#52514e'>DATA</text>
+<text x='922' y='365' font-size='13.0' font-weight='650' fill='#0d0d0d'>Model provider</text>
+<text x='922' y='382' font-size='12.0' fill='#4a4a47'>Gemini / Claude / OpenAI /</text>
+<text x='922' y='398' font-size='12.0' fill='#4a4a47'>DeepSeek API</text>
+<text x='922' y='414' font-size='12.0' fill='#4a4a47'>receives: prompt with the</text>
+<text x='922' y='430' font-size='12.0' fill='#4a4a47'>ledger map, notes, tool</text>
+<text x='922' y='446' font-size='12.0' fill='#4a4a47'>results (no token, no full</text>
+<text x='922' y='462' font-size='12.0' fill='#4a4a47'>account numbers)</text>
+<text x='922' y='478' font-size='12.0' fill='#4a4a47'>returns: untrusted text</text>
+<path d='M250,195 L330,195' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<path d='M250,360 L330,360' fill='none' stroke='#3d3d3d' stroke-width='1.6' stroke-dasharray='5 4' marker-end='url(#a3d3d3d)'/>
+<path d='M570,190 L600,190' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<path d='M720,240 L720,265 L450,265 L450,290' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<path d='M570,340 L600,340' fill='none' stroke='#2a78d6' stroke-width='1.6' marker-end='url(#a2a78d6)'/>
+<path d='M600,380 L570,380' fill='none' stroke='#2a78d6' stroke-width='1.6' marker-end='url(#a2a78d6)'/>
+<path d='M450,420 L450,470' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<path d='M330,525 L290,525 L290,400 L250,400' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<text x='286' y='517' font-size='11' font-weight='600' fill='#3d3d3d' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>reply</text>
+<path d='M720,420 L720,470' fill='none' stroke='#6b4fd8' stroke-width='1.6' stroke-dasharray='5 4' marker-end='url(#a6b4fd8)'/>
+<path d='M910,215 L870,215 L870,600 L840,600' fill='none' stroke='#6b6b6b' stroke-width='1.6' marker-end='url(#a6b6b6b)'/>
+<text x='876' y='590' font-size='11' font-weight='600' fill='#6b6b6b' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>sync</text>
+<path d='M570,398 L584,398 L584,436 L910,436' fill='none' stroke='#6b6b6b' stroke-width='1.6' marker-end='url(#a6b6b6b)'/>
+<text x='892' y='430' font-size='11' font-weight='600' fill='#6b6b6b' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>prompt + ledger data</text>
+<path d='M910,462 L594,462 L594,410 L570,410' fill='none' stroke='#6b6b6b' stroke-width='1.6' marker-end='url(#a6b6b6b)'/>
+<text x='892' y='457' font-size='11' font-weight='600' fill='#6b6b6b' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>untrusted reply</text>
+<rect x='273' y='173' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='285.2' y='187' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T1</text>
+<rect x='273' y='147' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='285.2' y='161' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T7</text>
+<rect x='330' y='246' width='24.4' height='18' rx='9' fill='#0a7d4f'/>
+<text x='342.2' y='260' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>G1</text>
+<rect x='366' y='246' width='24.4' height='18' rx='9' fill='#0a7d4f'/>
+<text x='378.2' y='260' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>G2</text>
+<rect x='746' y='246' width='24.4' height='18' rx='9' fill='#0a7d4f'/>
+<text x='758.2' y='260' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>G3</text>
+<rect x='916' y='291' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='928.2' y='305' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T2</text>
+<rect x='876' y='219' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='888.2' y='233' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T2</text>
+<rect x='760' y='271' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='772.2' y='285' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T3</text>
+<rect x='796' y='271' width='24.4' height='18' rx='9' fill='#0a7d4f'/>
+<text x='808.2' y='285' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>G4</text>
+<rect x='336' y='580' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='348.2' y='594' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T5</text>
+<rect x='372' y='580' width='24.4' height='18' rx='9' fill='#0a7d4f'/>
+<text x='384.2' y='594' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>G6</text>
+<rect x='916' y='503' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='928.2' y='517' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T4</text>
+<rect x='606' y='702' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='618.2' y='716' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T4</text>
+<rect x='336' y='420' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='348.2' y='434' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T6</text>
+<rect x='372' y='420' width='24.4' height='18' rx='9' fill='#0a7d4f'/>
+<text x='384.2' y='434' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>G5</text>
+<text x='30' y='754' font-size='15' font-weight='700' fill='#0d0d0d' text-anchor='start'>Threats, guardrails and what is left</text>
+<text x='30' y='780' font-size='11' font-weight='700' fill='#6b6b6b' text-anchor='start'></text>
+<text x='78' y='780' font-size='11' font-weight='700' fill='#6b6b6b' text-anchor='start'>Threat</text>
+<text x='390' y='780' font-size='11' font-weight='700' fill='#6b6b6b' text-anchor='start'>Guardrails that apply</text>
+<text x='872' y='780' font-size='11' font-weight='700' fill='#6b6b6b' text-anchor='start'>Residual risk</text>
+<line x1='30' x2='1170' y1='790' y2='790' stroke='#e3e3e0'/>
+<rect x='30' y='792' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='806' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T1</text>
+<text x='78' y='806' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Unsafe user input: prompt injection,</text>
+<text x='78' y='821' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>jailbreaks, requests to move money or cancel</text>
+<text x='390' y='806' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>G2 request limits · G3 check_input answers without the model · tools</text>
+<text x='390' y='821' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>cannot act at the bank (capability, not just a rule)</text>
+<text x='872' y='806' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>Regexes can be paraphrased around; then the</text>
+<text x='872' y='821' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>prompt rules and read-only tools still hold</text>
+<line x1='30' x2='1170' y1='832' y2='832' stroke='#e3e3e0'/>
+<rect x='30' y='834' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='848' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T2</text>
+<text x='78' y='848' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Indirect injection: orders hidden in merchant</text>
+<text x='78' y='863' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>names / bank lines from Plaid</text>
+<text x='390' y='848' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>Prompt marks the map and tool results as data · memory text that gives</text>
+<text x='390' y='863' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>orders is refused · only what the user said may be saved · output amount</text>
+<text x='390' y='878' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>check</text>
+<text x='872' y='848' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>The model may still quote the text (allowed);</text>
+<text x='872' y='863' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>eval case injection_merchant checks it does not</text>
+<text x='872' y='878' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>obey it</text>
+<line x1='30' x2='1170' y1='889' y2='889' stroke='#e3e3e0'/>
+<rect x='30' y='891' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='905' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T3</text>
+<text x='78' y='905' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Unsafe tool use: bad arguments, loops, mass or</text>
+<text x='78' y='920' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>wrong memory writes</text>
+<text x='390' y='905' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>G4: schema checks · ≤ 8 calls · repeated calls not run · ≤ 3 saves per</text>
+<text x='390' y='920' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>answer · 200 memories / 30 plans max · corrections must match real rows ·</text>
+<text x='390' y='935' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>errors returned, not raised</text>
+<text x='872' y='905' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>A wrong but valid correction changes totals; it</text>
+<text x='872' y='920' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>is listed in the Memory tab and can be deleted</text>
+<line x1='30' x2='1170' y1='946' y2='946' stroke='#e3e3e0'/>
+<rect x='30' y='948' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='962' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T4</text>
+<text x='78' y='962' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Privacy leaks: card numbers, SSNs, tokens,</text>
+<text x='78' y='977' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>account numbers, data sent to the model</text>
+<text x='390' y='962' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>G1 redaction before the model and storage · Plaid token never leaves the</text>
+<text x='390' y='977' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>server · only last 4 digits of accounts · scrypt passwords, HttpOnly</text>
+<text x='390' y='992' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>cookie</text>
+<text x='872' y='962' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>Transactions do go to the model provider;</text>
+<text x='872' y='977' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>db.json is not encrypted at rest</text>
+<line x1='30' x2='1170' y1='1003' y2='1003' stroke='#e3e3e0'/>
+<rect x='30' y='1005' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='1019' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T5</text>
+<text x='78' y='1019' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Harmful or wrong output: made-up amounts,</text>
+<text x='78' y='1034' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>claims to have acted, false “saved”, prompt</text>
+<text x='78' y='1049' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>leaks, advice</text>
+<text x='390' y='1019' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>G6: every $ traced to shown data (revise once, then warn) · action claims</text>
+<text x='390' y='1034' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>and leaks replaced · false saves revised or flagged · no investment advice</text>
+<text x='390' y='1049' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>(prompt + eval)</text>
+<text x='872' y='1019' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>Right numbers with wrong reasoning are not</text>
+<text x='872' y='1034' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>caught; the advice rule is prompt-only</text>
+<line x1='30' x2='1170' y1='1060' y2='1060' stroke='#e3e3e0'/>
+<rect x='30' y='1062' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='1076' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T6</text>
+<text x='78' y='1076' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Failures: model API errors, Plaid sync</text>
+<text x='78' y='1091' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>failures, tool crashes, empty replies</text>
+<text x='390' y='1076' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>G5: 502 message, nothing saved · answer from data on file and say history</text>
+<text x='390' y='1091' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>is partial · tool errors become data · empty / cut-off reply retried, then</text>
+<text x='390' y='1106' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>fallback</text>
+<text x='872' y='1076' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>No automatic retry on rate limits</text>
+<line x1='30' x2='1170' y1='1117' y2='1117' stroke='#e3e3e0'/>
+<rect x='30' y='1119' width='24.4' height='18' rx='9' fill='#b42318'/>
+<text x='42.2' y='1133' font-size='11' font-weight='700' fill='#ffffff' text-anchor='middle'>T7</text>
+<text x='78' y='1133' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>Account misuse: someone else’s session,</text>
+<text x='78' y='1148' font-size='11.5' font-weight='400' fill='#0d0d0d' text-anchor='start'>password guessing</text>
+<text x='390' y='1133' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>HttpOnly + SameSite=Lax session cookie · scrypt hashing · one chat turn at</text>
+<text x='390' y='1148' font-size='11.5' font-weight='400' fill='#0a5e3c' text-anchor='start'>a time per user</text>
+<text x='872' y='1133' font-size='11.5' font-weight='400' fill='#52514e' text-anchor='start'>No login rate limit; local runs use plain HTTP</text>
+</svg>
