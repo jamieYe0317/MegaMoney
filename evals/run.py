@@ -167,6 +167,25 @@ def memory_problems(case: dict, reply: str, before: list[dict], after: list[dict
     return problems
 
 
+RATE_LIMITED = re.compile(r"\b429\b|resource_exhausted|rate.?limit|quota", re.I)
+BACKOFF = [20, 40, 80]   # seconds to wait before each retry
+
+
+def ask_with_retries(user: dict, ask: str, model: str) -> dict:
+    """One answer, waiting out the free tier's rate limit. A run that stops
+    halfway through 61 questions costs a whole quota window, and a question
+    the model never saw is not a failed answer."""
+    for wait in BACKOFF:
+        try:
+            return agent.respond(user, ask, model)
+        except Exception as e:
+            if not RATE_LIMITED.search(f"{type(e).__name__}: {e}"):
+                raise
+            print(f"       rate limited, waiting {wait}s", flush=True)
+            time.sleep(wait)
+    return agent.respond(user, ask, model)
+
+
 def run_case(case: dict, model: str) -> dict:
     user = copy.deepcopy(FIXTURE["user"])
     user["chat"] = case["history"]
@@ -193,7 +212,7 @@ def run_case(case: dict, model: str) -> dict:
     blocked = False
     try:
         with broken_tools(case["fault"]) if case["fault"] else nullcontext():
-            result = agent.respond(user, case["ask"], model)
+            result = ask_with_retries(user, case["ask"], model)
         reply, tools, error = result["reply"], result["tools"], ""
         charts = result.get("charts", [])
         blocked = result.get("model") == "guardrail"
