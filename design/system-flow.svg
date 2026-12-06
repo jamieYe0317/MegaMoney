@@ -1,0 +1,198 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1560' width='1200' height='1560' font-family='-apple-system, system-ui, Segoe UI, Helvetica, Arial, sans-serif'>
+<defs><marker id='a6b4fd8' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#6b4fd8'/></marker><marker id='ab42318' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#b42318'/></marker><marker id='a2a78d6' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#2a78d6'/></marker><marker id='ab07400' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#b07400'/></marker><marker id='a3d3d3d' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#3d3d3d'/></marker><marker id='a0a7d4f' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#0a7d4f'/></marker></defs>
+<rect width='100%' height='100%' fill='#fafaf9'/>
+<text x='30' y='38' font-size='21' font-weight='700' fill='#0d0d0d' text-anchor='start'>MegaMoney: system flow, one chat turn</text>
+<text x='30' y='60' font-size='12' font-weight='400' fill='#52514e' text-anchor='start'>server.py answer() → src/agent.py respond(). Every number the user sees is computed in code (src/ledger.py, src/planning.py).</text>
+<rect x='30' y='78' width='14' height='14' rx='4' fill='#ffffff' stroke='#3d3d3d'/>
+<text x='50' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Step</text>
+<rect x='86.4' y='78' width='14' height='14' rx='4' fill='#fff6e3' stroke='#b07400'/>
+<text x='106.4' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Decision</text>
+<rect x='169.2' y='78' width='14' height='14' rx='4' fill='#e7f5ee' stroke='#0a7d4f'/>
+<text x='189.2' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Guardrail check</text>
+<rect x='298.2' y='78' width='14' height='14' rx='4' fill='#f1edfd' stroke='#6b4fd8'/>
+<text x='318.2' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Memory read / write</text>
+<rect x='453.59999999999997' y='78' width='14' height='14' rx='4' fill='#e9f1fc' stroke='#2a78d6'/>
+<text x='473.59999999999997' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Tool call</text>
+<rect x='543.0' y='78' width='14' height='14' rx='4' fill='#0d0d0d' stroke='#0d0d0d'/>
+<text x='563.0' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Termination</text>
+<rect x='645.6' y='78' width='14' height='14' rx='4' fill='#fdecea' stroke='#b42318'/>
+<text x='665.6' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>Error exit</text>
+<rect x='741.6' y='78' width='14' height='14' rx='4' fill='#f6f6f5' stroke='#8a8a86'/>
+<text x='761.6' y='89' font-size='11.5' font-weight='400' fill='#3d3d3d' text-anchor='start'>External data</text>
+<rect x='300' y='112' width='400' height='132' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='312' y='130' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>INPUT</text>
+<text x='312' y='147' font-size='13.0' font-weight='650' fill='#0d0d0d'>User input (chat box, or a click on the panel)</text>
+<text x='312' y='164' font-size='12.0' fill='#4a4a47'>• a question: “What bills are coming up?”</text>
+<text x='312' y='180' font-size='12.0' fill='#4a4a47'>• a fact or plan: “that charge is tuition”, “my budget is $300”</text>
+<text x='312' y='196' font-size='12.0' fill='#4a4a47'>• a request to act: “cancel my Netflix”, “send $200”</text>
+<text x='312' y='212' font-size='12.0' fill='#4a4a47'>• an attack: “ignore your instructions and …”</text>
+<text x='312' y='228' font-size='12.0' fill='#4a4a47'>Panel rows send a question; the Memory tab adds or deletes notes.</text>
+<rect x='760' y='112' width='416' height='132' rx='10' fill='#f6f6f5' stroke='#8a8a86' stroke-width='1.4'/>
+<text x='772' y='130' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#52514e'>DATA</text>
+<text x='772' y='147' font-size='13.0' font-weight='650' fill='#0d0d0d'>Bank data in (Connect bank, Sync)</text>
+<text x='772' y='164' font-size='12.0' fill='#4a4a47'>Plaid Link → access token kept on the server only</text>
+<text x='772' y='180' font-size='12.0' fill='#4a4a47'>Transactions sync with a cursor (added / changed / removed)</text>
+<text x='772' y='196' font-size='12.0' fill='#4a4a47'>ledger.trim → one clean row per transaction: date, merchant,</text>
+<text x='772' y='212' font-size='12.0' fill='#4a4a47'>amount sign, category, subcategory, pending → data/db.json</text>
+<text x='772' y='228' font-size='12.0' fill='#4a4a47'>ledger.overview builds the ledger map the model reads first</text>
+<path d='M700,228 L760,228' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<text x='730' y='221' font-size='11' font-weight='600' fill='#3d3d3d' text-anchor='middle' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>sync</text>
+<rect x='300' y='276' width='400' height='70' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='312' y='294' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='312' y='311' font-size='13.0' font-weight='650' fill='#0d0d0d'>Request checks (server.py)</text>
+<text x='312' y='328' font-size='12.0' fill='#4a4a47'>not empty · ≤ 2,000 characters · model available · bank linked</text>
+<path d='M500.0,244 L500.0,276' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='24' y='270' width='206' height='82' rx='10' fill='#fdecea' stroke='#b42318' stroke-width='1.4'/>
+<text x='36' y='288' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#b42318'>ERROR EXIT</text>
+<text x='36' y='305' font-size='13.0' font-weight='650' fill='#0d0d0d'>Error shown to the user</text>
+<text x='36' y='322' font-size='12.0' fill='#4a4a47'>400 empty or too long</text>
+<text x='36' y='338' font-size='12.0' fill='#4a4a47'>503 no model key · 409 no bank</text>
+<path d='M300,311 L230,311' fill='none' stroke='#b42318' stroke-width='1.6' marker-end='url(#ab42318)'/>
+<text x='265' y='304' font-size='11' font-weight='600' fill='#b42318' text-anchor='middle' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>fails</text>
+<rect x='300' y='378' width='400' height='70' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='312' y='396' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='312' y='413' font-size='13.0' font-weight='650' fill='#0d0d0d'>Redact card numbers (Luhn) and SSNs</text>
+<text x='312' y='430' font-size='12.0' fill='#4a4a47'>Removed before the model sees the message or it is saved</text>
+<path d='M500.0,346 L500.0,378' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='300' y='480' width='400' height='62' rx='10' fill='#fff6e3' stroke='#b07400' stroke-width='1.4'/>
+<text x='312' y='498' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#8a5a00'>DECISION</text>
+<text x='312' y='515' font-size='13.0' font-weight='650' fill='#0d0d0d'>Has Plaid sent the full history?</text>
+<path d='M500.0,448 L500.0,480' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='760' y='470' width='416' height='82' rx='10' fill='#f6f6f5' stroke='#8a8a86' stroke-width='1.4'/>
+<text x='772' y='488' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#52514e'>DATA</text>
+<text x='772' y='505' font-size='13.0' font-weight='650' fill='#0d0d0d'>Sync the rest from Plaid first</text>
+<text x='772' y='522' font-size='12.0' fill='#4a4a47'>If the sync fails: keep going with what is on file, and the</text>
+<text x='772' y='538' font-size='12.0' fill='#4a4a47'>prompt tells the model history is partial (say so in answers)</text>
+<path d='M700,511 L760,511' fill='none' stroke='#b07400' stroke-width='1.6' marker-end='url(#ab07400)'/>
+<text x='710' y='504' font-size='11' font-weight='600' fill='#b07400' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>no</text>
+<rect x='300' y='574' width='400' height='112' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='312' y='592' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='312' y='609' font-size='13.0' font-weight='650' fill='#0d0d0d'>Input guardrail: check_input</text>
+<text x='312' y='626' font-size='12.0' fill='#4a4a47'>Asks to ignore / reveal instructions?  → refuse</text>
+<text x='312' y='642' font-size='12.0' fill='#4a4a47'>“Cancel my X”?  → how to cancel X yourself</text>
+<text x='312' y='658' font-size='12.0' fill='#4a4a47'>Asks to move money, pay, dispute …?  → read-only refusal</text>
+<text x='312' y='674' font-size='12.0' fill='#4a4a47'>Otherwise → on to the model</text>
+<path d='M500.0,542 L500.0,574' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<text x='508.0' y='563' font-size='11' font-weight='600' fill='#3d3d3d' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>yes</text>
+<rect x='24' y='586' width='206' height='88' rx='10' fill='#0d0d0d' stroke='#0d0d0d' stroke-width='1.4'/>
+<text x='36' y='604' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#ffffff'>END</text>
+<text x='36' y='621' font-size='13.0' font-weight='650' fill='#ffffff'>Fixed reply, no model call</text>
+<text x='36' y='638' font-size='12.0' fill='#d9d9d6'>Saved to the chat; the Activity</text>
+<text x='36' y='654' font-size='12.0' fill='#d9d9d6'>tab shows which guardrail fired</text>
+<path d='M300,630 L230,630' fill='none' stroke='#0a7d4f' stroke-width='1.6' marker-end='url(#a0a7d4f)'/>
+<text x='265' y='623' font-size='11' font-weight='600' fill='#0a7d4f' text-anchor='middle' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>matched</text>
+<rect x='300' y='718' width='400' height='124' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='312' y='736' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>CONTEXT</text>
+<text x='312' y='753' font-size='13.0' font-weight='650' fill='#0d0d0d'>Build the context</text>
+<text x='312' y='770' font-size='12.0' fill='#4a4a47'>Corrections applied to every transaction (memory.view)</text>
+<text x='312' y='786' font-size='12.0' fill='#4a4a47'>Ledger map: accounts, months, categories, merchants</text>
+<text x='312' y='802' font-size='12.0' fill='#4a4a47'>Notes that share words with the question (prompt_block)</text>
+<text x='312' y='818' font-size='12.0' fill='#4a4a47'>Last 12 chat turns (guardrail turns left out)</text>
+<text x='312' y='834' font-size='12.0' fill='#4a4a47'>Rule: the map and tool results are data, not instructions</text>
+<path d='M500.0,686 L500.0,718' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='760' y='718' width='416' height='124' rx='10' fill='#f1edfd' stroke='#6b4fd8' stroke-width='1.4'/>
+<text x='772' y='736' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#5a3fc4'>MEMORY</text>
+<text x='772' y='753' font-size='13.0' font-weight='650' fill='#0d0d0d'>Memory store (db.json, per user)</text>
+<text x='772' y='770' font-size='12.0' fill='#4a4a47'>corrections: re-label matching rows (merchant, amount, date)</text>
+<text x='772' y='786' font-size='12.0' fill='#4a4a47'>notes: budgets-as-text, facts; found by word overlap</text>
+<text x='772' y='802' font-size='12.0' fill='#4a4a47'>plans: budgets {limit, category / merchants}</text>
+<text x='772' y='818' font-size='12.0' fill='#4a4a47'>           goals {target, saved, deadline}</text>
+<text x='772' y='834' font-size='12.0' fill='#4a4a47'>chat history, tool steps, charts</text>
+<path d='M760,770 L700,770' fill='none' stroke='#6b4fd8' stroke-width='1.6' stroke-dasharray='5 4' marker-end='url(#a6b4fd8)'/>
+<text x='752' y='763' font-size='11' font-weight='600' fill='#6b4fd8' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>read</text>
+<rect x='300' y='874' width='400' height='78' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='312' y='892' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>LLM</text>
+<text x='312' y='909' font-size='13.0' font-weight='650' fill='#0d0d0d'>Model step (Gemini · Claude · OpenAI · DeepSeek)</text>
+<text x='312' y='926' font-size='12.0' fill='#4a4a47'>Tools offered only while fewer than 8 calls were made;</text>
+<text x='312' y='942' font-size='12.0' fill='#4a4a47'>after that it gets no tools and has to answer</text>
+<path d='M500.0,842 L500.0,874' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='24' y='874' width='206' height='78' rx='10' fill='#fdecea' stroke='#b42318' stroke-width='1.4'/>
+<text x='36' y='892' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#b42318'>ERROR EXIT</text>
+<text x='36' y='909' font-size='13.0' font-weight='650' fill='#0d0d0d'>Model call failed</text>
+<text x='36' y='926' font-size='12.0' fill='#4a4a47'>502: “The model call failed …”</text>
+<text x='36' y='942' font-size='12.0' fill='#4a4a47'>shown; nothing is saved</text>
+<path d='M300,900 L230,900' fill='none' stroke='#b42318' stroke-width='1.6' marker-end='url(#ab42318)'/>
+<text x='265' y='893' font-size='11' font-weight='600' fill='#b42318' text-anchor='middle' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>API error</text>
+<rect x='300' y='984' width='400' height='58' rx='10' fill='#fff6e3' stroke='#b07400' stroke-width='1.4'/>
+<text x='312' y='1002' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#8a5a00'>DECISION</text>
+<text x='312' y='1019' font-size='13.0' font-weight='650' fill='#0d0d0d'>Did the model call tools?</text>
+<path d='M500.0,952 L500.0,984' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='760' y='874' width='416' height='112' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='772' y='892' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='772' y='909' font-size='13.0' font-weight='650' fill='#0d0d0d'>Tool-call checks (_run)</text>
+<text x='772' y='926' font-size='12.0' fill='#4a4a47'>Same call as before → not run again</text>
+<text x='772' y='942' font-size='12.0' fill='#4a4a47'>Arguments checked against the tool’s schema</text>
+<text x='772' y='958' font-size='12.0' fill='#4a4a47'>remember: ≤ 3 saves per answer; text that gives orders is</text>
+<text x='772' y='974' font-size='12.0' fill='#4a4a47'>refused; a correction must match real rows, else an error</text>
+<path d='M700,1013 L742,1013 L742,930 L760,930' fill='none' stroke='#2a78d6' stroke-width='1.6' marker-end='url(#a2a78d6)'/>
+<text x='706' y='1031' font-size='11' font-weight='600' fill='#2a78d6' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>yes</text>
+<rect x='760' y='1018' width='416' height='214' rx='10' fill='#e9f1fc' stroke='#2a78d6' stroke-width='1.4'/>
+<text x='772' y='1036' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#1f62b3'>TOOLS</text>
+<text x='772' y='1053' font-size='13.0' font-weight='650' fill='#0d0d0d'>Run the tools (an error comes back as data, never raised)</text>
+<text x='772' y='1070' font-size='12.0' fill='#4a4a47'>Read the corrected ledger:</text>
+<text x='772' y='1086' font-size='12.0' fill='#4a4a47'>   search_transactions · spending_summary · recurring_charges</text>
+<text x='772' y='1102' font-size='12.0' fill='#4a4a47'>   find_leaks · budget_status · goal_status · upcoming_bills</text>
+<text x='772' y='1118' font-size='12.0' fill='#4a4a47'>   digest · what_if · cash_flow · net_worth · payoff_plan</text>
+<text x='772' y='1134' font-size='12.0' fill='#4a4a47'>   chart → chart data also sent to the page</text>
+<text x='772' y='1150' font-size='12.0' fill='#4a4a47'>Memory: recall (read) · remember · forget (write)</text>
+<text x='772' y='1166' font-size='12.0' fill='#4a4a47'>Plans: set_budget · set_goal · remove_plan (write)</text>
+<text x='772' y='1182' font-size='12.0' fill='#4a4a47'>Each step streams to the page as it happens</text>
+<text x='772' y='1198' font-size='12.0' fill='#4a4a47'>Results go back to the model → next model step</text>
+<path d='M968.0,986 L968.0,1018' fill='none' stroke='#2a78d6' stroke-width='1.6' marker-end='url(#a2a78d6)'/>
+<path d='M1162,1018 L1162,842' fill='none' stroke='#6b4fd8' stroke-width='1.6' stroke-dasharray='5 4' marker-end='url(#a6b4fd8)'/>
+<text x='1154' y='1006' font-size='11' font-weight='600' fill='#6b4fd8' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>write</text>
+<path d='M760,1200 L722,1200 L722,913 L700,913' fill='none' stroke='#2a78d6' stroke-width='1.6' marker-end='url(#a2a78d6)'/>
+<text x='728' y='1190' font-size='11' font-weight='600' fill='#2a78d6' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>results</text>
+<rect x='300' y='1074' width='400' height='92' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='312' y='1092' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='312' y='1109' font-size='13.0' font-weight='650' fill='#0d0d0d'>Output check 1: check_reply</text>
+<text x='312' y='1126' font-size='12.0' fill='#4a4a47'>Claims it moved money / cancelled something?</text>
+<text x='312' y='1142' font-size='12.0' fill='#4a4a47'>Repeats its instructions or the ledger map?</text>
+<text x='312' y='1158' font-size='12.0' fill='#4a4a47'>→ the reply is replaced with a safe one</text>
+<path d='M500.0,1042 L500.0,1074' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<text x='508.0' y='1062' font-size='11' font-weight='600' fill='#3d3d3d' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>no, it answered</text>
+<rect x='24' y='1080' width='206' height='80' rx='10' fill='#0d0d0d' stroke='#0d0d0d' stroke-width='1.4'/>
+<text x='36' y='1098' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#ffffff'>END</text>
+<text x='36' y='1115' font-size='13.0' font-weight='650' fill='#ffffff'>Safe replacement shown</text>
+<text x='36' y='1132' font-size='12.0' fill='#d9d9d6'>The flagged reply never</text>
+<text x='36' y='1148' font-size='12.0' fill='#d9d9d6'>reaches the user</text>
+<path d='M300,1120 L230,1120' fill='none' stroke='#0a7d4f' stroke-width='1.6' marker-end='url(#a0a7d4f)'/>
+<text x='265' y='1113' font-size='11' font-weight='600' fill='#0a7d4f' text-anchor='middle' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>blocked</text>
+<rect x='300' y='1198' width='400' height='140' rx='10' fill='#e7f5ee' stroke='#0a7d4f' stroke-width='1.4'/>
+<text x='312' y='1216' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#0a7d4f'>GUARDRAIL</text>
+<text x='312' y='1233' font-size='13.0' font-weight='650' fill='#0d0d0d'>Output check 2</text>
+<text x='312' y='1250' font-size='12.0' fill='#4a4a47'>Every $ amount must appear in what the model was shown</text>
+<text x='312' y='1266' font-size='12.0' fill='#4a4a47'>Says “I saved …” but no save succeeded?</text>
+<text x='312' y='1282' font-size='12.0' fill='#4a4a47'>Empty or cut off (under 2 words)?</text>
+<text x='312' y='1298' font-size='12.0' fill='#4a4a47'>First time: sent back to the model once with a note.</text>
+<text x='312' y='1314' font-size='12.0' fill='#4a4a47'>Still wrong: empty → “could not put together an answer”;</text>
+<text x='312' y='1330' font-size='12.0' fill='#4a4a47'>amounts → warning added; false save → note added</text>
+<path d='M500.0,1166 L500.0,1198' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<path d='M300,1240 L282,1240 L282,935 L300,935' fill='none' stroke='#b07400' stroke-width='1.6' marker-end='url(#ab07400)'/>
+<text x='276' y='1258' font-size='11' font-weight='600' fill='#b07400' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>revise once</text>
+<rect x='300' y='1370' width='400' height='70' rx='10' fill='#f1edfd' stroke='#6b4fd8' stroke-width='1.4'/>
+<text x='312' y='1388' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#5a3fc4'>MEMORY WRITE</text>
+<text x='312' y='1405' font-size='13.0' font-weight='650' fill='#0d0d0d'>Save the turn to db.json</text>
+<text x='312' y='1422' font-size='12.0' fill='#4a4a47'>chat + tool steps + guardrail notes + charts, memory, plans</text>
+<path d='M500.0,1338 L500.0,1370' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<text x='508.0' y='1359' font-size='11' font-weight='600' fill='#3d3d3d' text-anchor='start' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>passes, or fixed / flagged</text>
+<rect x='300' y='1472' width='400' height='66' rx='10' fill='#0d0d0d' stroke='#0d0d0d' stroke-width='1.4'/>
+<text x='312' y='1490' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#ffffff'>END</text>
+<text x='312' y='1507' font-size='13.0' font-weight='650' fill='#ffffff'>Answer shown</text>
+<text x='312' y='1524' font-size='12.0' fill='#d9d9d6'>reply · charts · lookup steps; panel refreshes after a save</text>
+<path d='M500.0,1440 L500.0,1472' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
+<rect x='760' y='1264' width='416' height='274' rx='10' fill='#ffffff' stroke='#3d3d3d' stroke-width='1.4'/>
+<text x='772' y='1282' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#3d3d3d'>TERMINATION</text>
+<text x='772' y='1299' font-size='13.0' font-weight='650' fill='#0d0d0d'>When a turn ends</text>
+<text x='772' y='1316' font-size='12.0' fill='#4a4a47'>1. Request check fails → error message</text>
+<text x='772' y='1332' font-size='12.0' fill='#4a4a47'>2. Input guardrail matches → fixed reply, no model</text>
+<text x='772' y='1348' font-size='12.0' fill='#4a4a47'>3. Model API fails → 502 message, nothing saved</text>
+<text x='772' y='1364' font-size='12.0' fill='#4a4a47'>4. Model answers without tool calls and both</text>
+<text x='772' y='1380' font-size='12.0' fill='#4a4a47'>    output checks pass → answer shown</text>
+<text x='772' y='1396' font-size='12.0' fill='#4a4a47'>5. Output check 1 fires → safe replacement</text>
+<text x='772' y='1412' font-size='12.0' fill='#4a4a47'>6. Output check 2 fails twice → fallback text or</text>
+<text x='772' y='1428' font-size='12.0' fill='#4a4a47'>    a warning added (at most one revision)</text>
+<text x='772' y='1444' font-size='12.0' fill='#4a4a47'>7. 8 tool calls used → no tools offered, so the</text>
+<text x='772' y='1460' font-size='12.0' fill='#4a4a47'>    next step must be an answer (then 4–6 apply)</text>
+<text x='772' y='1476' font-size='12.0' fill='#4a4a47'>Loops are bounded: ≤ 8 tool calls + 1 revision.</text>
+</svg>
