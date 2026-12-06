@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MegaMoney · Final project checklist</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --ink: #0d0d0d; --muted: #6b6b6b; --faint: #9a9a9a; --line: #ececec; --soft: #f6f6f5;
+          --done: #0a7d4f; --done-bg: #e5f4ec; --part: #a15c00; --part-bg: #fff3df; --todo: #b42318; --todo-bg: #fdecea; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--soft); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 80px; }
+  header h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  header a { color: inherit; }
+  .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 22px 0 8px; }
+  .date { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .date strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .date span { font-size: 13px; color: var(--muted); }
+  .date.urgent { border-color: #f1c38b; background: #fffaf2; }
+  .overall { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 10px 0 18px; }
+  .overall .row { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .bar { height: 8px; background: #ececea; border-radius: 999px; overflow: hidden; margin-top: 8px; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar .d { background: var(--done); } .bar .p { background: #e0a100; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; background: var(--c); }
+  .filters { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
+  .filters button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 12px; cursor: pointer; color: var(--muted); }
+  .filters button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 6px; margin-bottom: 14px; }
+  section h2 { font-size: 16px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  section h2 .pts { font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+  section .sub { margin: 2px 0 10px; font-size: 13px; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.item { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
+  li.item:first-child { border-top: 0; }
+  li.item input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--done); cursor: pointer; }
+  .what { font-weight: 500; }
+  li.item.checked .what { color: var(--muted); text-decoration: line-through; text-decoration-color: #c9c9c6; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .note b { color: var(--ink); font-weight: 500; }
+  .left { font-size: 13px; color: var(--part); margin-top: 2px; }
+  .tag { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+  .tag.done { color: var(--done); background: var(--done-bg); }
+  .tag.partial { color: var(--part); background: var(--part-bg); }
+  .tag.todo { color: var(--todo); background: var(--todo-bg); }
+  .tag.info { color: var(--muted); background: var(--soft); }
+  .group { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin: 14px 0 0; }
+  code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 1px 5px; border-radius: 5px; }
+  .foot { font-size: 12px; color: var(--faint); margin-top: 18px; }
+  .foot button { font: inherit; font-size: 12px; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 0; }
+  .hidden { display: none !important; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>MegaMoney · final project checklist</h1>
+    <p>Every requirement on <a href="https://designing-agents.github.io/project.html">the course project page</a>, checked against the repo
+      (branch <code>features</code>, PR #1) on Dec 5, 2026. Tick boxes as you finish things; ticks are saved in this browser.</p>
+  </header>
+
+  <div class="dates" id="dates"></div>
+
+  <div class="overall">
+    <div class="row"><span id="overall-text"></span><span id="overall-count"></span></div>
+    <div class="bar" id="overall-bar"><i class="d"></i><i class="p"></i></div>
+    <div class="legend">
+      <span style="--c: var(--done)">Done in the repo</span>
+      <span style="--c: #e0a100">Partly done</span>
+      <span style="--c: #ececea">Not started</span>
+    </div>
+  </div>
+
+  <div class="filters" role="group" aria-label="Show">
+    <button data-filter="all" aria-pressed="true">All</button>
+    <button data-filter="open" aria-pressed="false">Still to do</button>
+    <button data-filter="done" aria-pressed="false">Done</button>
+  </div>
+
+  <div id="sections"></div>
+
+  <p class="foot">Status tags are my reading of the repo, not a grade. Points come from the project page; it publishes no per-item rubric.
+    Items marked “suggestion” are not on the page. <button id="reset">Reset ticks</button></p>
+</div>
+
+<script>
+// status: done | partial | todo | info.  note: evidence in the repo.  left: what is still missing.
+const SECTIONS = [
+  {title: 'Part 1 · Proposal', pts: '5 pts', sub: 'Due Mon Nov 16, 11:59 PM ET, on Gradescope. 2-page PDF.', items: [
+    {id: 'p-pdf', what: '2-page PDF proposal submitted on Gradescope', status: 'done',
+     note: '<code>proposal/proposal.pdf</code> (MegaMoney revision, replacing the Gmail idea).', left: 'Confirm it was actually submitted on Gradescope.'},
+    {id: 'p-problem', what: 'Problem, motivation, intended user and scope', status: 'done', note: 'In the proposal.'},
+    {id: 'p-design', what: 'High-level design: data, memory, 3+ tools, decision logic, front end, guardrails', status: 'done', note: 'In the proposal.'},
+    {id: 'p-plan', what: 'Implementation and evaluation plan, challenges, weekly milestones', status: 'done', note: 'In the proposal.'},
+  ]},
+  {title: 'Part 2 · Your agent: required components', pts: '40 pts (with the deliverables below)', sub: 'All seven are required.', items: [
+    {id: 'c-data', what: 'Data incorporation: external data collected, parsed, cleaned, organized', status: 'done',
+     note: 'Plaid Transactions sync with cursor (<code>src/plaid.py</code>), trimmed to one clean row shape (<code>ledger.trim</code>), categories, merchant cleanup, and a ledger map the model reads first (<code>ledger.overview</code>).'},
+    {id: 'c-memory', what: 'Memory store and retrieval when needed', status: 'done',
+     note: 'Corrections (applied to every tool result) and notes, retrieved by word overlap; <code>remember</code> / <code>recall</code> / <code>forget</code> (<code>src/memory.py</code>). Budgets and goals saved in <code>user["plans"]</code>.'},
+    {id: 'c-tools', what: 'At least 3 meaningful tools', status: 'done',
+     note: '20 tools: search, spending summary, recurring charges, leaks, memory, budgets, goals, bills coming up, digest, what-if, cash flow, net worth, payoff, chart.'},
+    {id: 'c-flow', what: 'Robust system design: input → routing → memory → tools → termination', status: 'done',
+     note: '<code>agent.respond</code>: input check, context, tool loop (max 8 calls, repeat calls blocked), output check with one revision.'},
+    {id: 'c-front', what: 'Front end: chat + ways to track progress and state, usable without instructions', status: 'done',
+     note: 'Chat with live lookup steps, Overview (bills, last 7 days, budgets, goals, charts), Activity log, Memory tab, suggestion chips.',
+     left: 'Try it on someone who has never seen it before the demo.'},
+    {id: 'c-guard', what: 'Guardrails and exception handling at every stage (input, tool calls, output)', status: 'done',
+     note: 'Input: card/SSN redaction, injection and act-at-bank refusals. Tools: argument schema checks, save limits. Output: every dollar amount traced to data, false "saved" claims, empty/cut-off replies, prompt leaks.'},
+    {id: 'c-eval', what: 'Evaluation framework: intended tasks + edge, failure and adversarial cases', status: 'done',
+     note: '<code>evals/</code> (50 questions, 48/50 then fixes), <code>evals/harness.py</code> (5/5), Sky’s <code>eval/</code> (34 cases) and <code>tests/</code> (122 passing).',
+     left: 'Two eval folders (<code>eval/</code> and <code>evals/</code>): merge or explain both in the README and design doc.'},
+  ]},
+  {title: 'Part 2 · Deliverables', pts: 'Due Mon Dec 14, 11:59 PM ET, on Gradescope', sub: 'Code zip + README, and a design document PDF.', items: [
+    {group: 'Code'},
+    {id: 'd-merge', what: 'PR #1 reviewed and merged into main', status: 'todo', note: 'Open, merges cleanly; it also brings in Sky’s eval branch.', suggestion: true},
+    {id: 'd-readme', what: 'README.md explains how to run the agent', status: 'partial',
+     note: 'Has Docker setup, keys, Sandbox login, tests and Sky’s eval.',
+     left: 'Add: running without Docker, the new planning features and charts, <code>evals/</code> and <code>evals/harness.py</code>, which model to pick.'},
+    {id: 'd-zip', what: 'Zip of the code uploaded to Gradescope', status: 'todo',
+     left: 'Zip from a clean checkout of main; leave out <code>.env</code> and <code>data/</code> (keys and logins).'},
+    {group: 'Design document (PDF)'},
+    {id: 'dd-problem', what: 'Problem, intended user, motivation, scope', status: 'todo', note: 'Can start from the proposal.'},
+    {id: 'dd-e2e', what: 'End-to-end description: user input to final output', status: 'todo'},
+    {id: 'dd-data', what: 'Component: data incorporation (what, why, alternatives / limits)', status: 'todo'},
+    {id: 'dd-memory', what: 'Component: memory and retrieval (what, why, alternatives / limits)', status: 'todo',
+     note: 'Worth explaining why word overlap instead of embeddings.'},
+    {id: 'dd-tools', what: 'Component: the tools (what, why, alternatives / limits)', status: 'todo'},
+    {id: 'dd-flow', what: 'Component: system design (what, why, alternatives / limits)', status: 'todo'},
+    {id: 'dd-front', what: 'Component: front end (what, why, alternatives / limits)', status: 'todo'},
+    {id: 'dd-guard', what: 'Component: guardrails (what, why, alternatives / limits)', status: 'todo'},
+    {id: 'dd-eval', what: 'Component: evaluation (what, why, alternatives / limits)', status: 'todo'},
+    {id: 'dd-flowgraph', what: 'Diagram 1: system flow graph', status: 'todo',
+     note: 'Must show user inputs, decision points, memory reads/writes, tool calls, guardrail checks, branches, termination.'},
+    {id: 'dd-threat', what: 'Diagram 2: threat model', status: 'todo',
+     note: 'Risks (unsafe input, prompt injection, unsafe tool use, privacy leaks, harmful output) and where each guardrail applies.'},
+    {id: 'dd-method', what: 'Evaluation methodology: tasks, success criteria, failure and adversarial cases', status: 'todo',
+     note: 'Results already exist in <code>evals/results/</code> and <code>eval/results/</code>.'},
+    {id: 'dd-t1', what: 'Transcript 1: a successful case', status: 'todo'},
+    {id: 'dd-t2', what: 'Transcript 2: a difficult or ambiguous case', status: 'todo'},
+    {id: 'dd-t3', what: 'Transcript 3: a failure-handling or safety case', status: 'todo'},
+    {id: 'dd-model', what: 'Justify the model choice; show it works on a free model', status: 'partial',
+     note: 'Runs on Gemini Flash; evals were on gemini-3.5-flash.', left: 'Say why in the doc; consider one eval run on a free-tier model.'},
+  ]},
+  {title: 'Demo', pts: '40 pts', sub: 'In class on Dec 7 or Dec 14, picked at random at the start of class. Every team must be ready on Dec 7. 20 minutes total.', items: [
+    {id: 'm-problem', what: 'Clear explanation of the problem', status: 'todo'},
+    {id: 'm-design', what: 'Overview of the full agent design', status: 'todo', note: 'The flow graph from the design doc can double as a slide.'},
+    {id: 'm-live', what: 'Live demo through the front end, about 10 minutes', status: 'todo'},
+    {group: 'The live demo must show'},
+    {id: 'm-input', what: 'How user input is processed', status: 'todo', note: 'The live step list under each reply shows this.'},
+    {id: 'm-data', what: 'How data is incorporated', status: 'todo', note: 'Connect a Sandbox bank, Sync.'},
+    {id: 'm-memory', what: 'How memory and retrieval are used', status: 'todo', note: 'Make a correction, then ask a total that uses it; Memory tab.'},
+    {id: 'm-tools', what: 'How tools are selected and called', status: 'todo', note: 'Activity tab.'},
+    {id: 'm-guard', what: 'Guardrails stepping in', status: 'todo', note: 'e.g. “Cancel my Netflix”, a prompt injection, the injected PAYPAL merchant.'},
+    {id: 'm-front', what: 'How the front end lets users interact with and track the agent', status: 'todo', note: 'Overview cards, charts, budgets, goals.'},
+    {id: 'm-output', what: 'What the final output looks like', status: 'todo'},
+    {id: 'm-real', what: 'Make clear the architecture is real and works as designed', status: 'todo'},
+    {group: 'Suggestions (not on the page)'},
+    {id: 'm-script', what: 'Write a demo script and rehearse it to time', status: 'todo', suggestion: true},
+    {id: 'm-account', what: 'Have a demo account with Sandbox data and a working model key ready', status: 'partial', suggestion: true,
+     note: 'Local test account <code>evaltest</code> exists with the eval data.', left: 'Check the key’s rate limits the morning of the demo.'},
+    {id: 'm-backup', what: 'Backup screen recording in case the Wi-Fi or the model API fails', status: 'todo', suggestion: true},
+  ]},
+  {title: 'Participation', pts: '15 pts', sub: 'From an end-of-project survey every team member fills out.', items: [
+    {id: 'x-survey', what: 'Each team member completes the participation survey', status: 'todo'},
+  ]},
+  {title: 'Rules to keep in mind', pts: '', sub: 'From the FAQ.', items: [
+    {id: 'r-late', what: 'Late days: if the team uses one, every member spends one; if anyone has none left, nothing can be late', status: 'info', note: 'Late days cover deliverables only, not the demo.'},
+    {id: 'r-rate', what: 'Plan around model rate limits: test early, cache outputs, don’t leave big eval runs to the end', status: 'info'},
+    {id: 'r-model', what: 'Gemini Flash or any OpenRouter model; the agent should work well on a free model', status: 'info'},
+  ]},
+];
+
+const KEY = 'megamoney-checklist';
+// Storage can be blocked (a file: or data: page in some browsers); ticks then last until reload.
+const store = {get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } },
+               set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
+               clear() { try { localStorage.removeItem(KEY); } catch {} }};
+const ticks = store.get();
+const isDone = item => ticks[item.id] ?? item.status === 'done';
+const LABEL = {done: 'Done', partial: 'Partly', todo: 'To do', info: 'Rule'};
+let filter = 'all';
+
+function el(tag, cls, html) { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
+
+function draw() {
+  const root = document.getElementById('sections');
+  root.replaceChildren();
+  let done = 0, partial = 0, total = 0;
+  for (const s of SECTIONS) {
+    const items = s.items.filter(i => i.id && i.status !== 'info');
+    const sec = root.appendChild(el('section'));
+    const finished = items.filter(isDone).length;
+    sec.appendChild(el('h2', '', `<span>${s.title}</span><span class="pts">${s.pts}${items.length ? ` · ${finished}/${items.length}` : ''}</span>`));
+    sec.appendChild(el('p', 'sub', s.sub));
+    const list = sec.appendChild(el('ul'));
+    let shown = 0;
+    for (const item of s.items) {
+      if (item.group) { list.appendChild(el('li', 'group', item.group)); continue; }
+      const checked = isDone(item);
+      if (item.status !== 'info') { total++; if (checked) done++; else if (item.status === 'partial') partial++; }
+      const hide = (filter === 'open' && (checked || item.status === 'info')) || (filter === 'done' && !checked);
+      const li = list.appendChild(el('li', `item${checked ? ' checked' : ''}${hide ? ' hidden' : ''}`));
+      if (!hide) shown++;
+      if (item.status === 'info') li.appendChild(el('span'));
+      else {
+        const box = li.appendChild(el('input'));
+        box.type = 'checkbox'; box.checked = checked; box.setAttribute('aria-label', item.what);
+        box.onchange = () => { ticks[item.id] = box.checked; store.set(ticks); draw(); };
+      }
+      const body = li.appendChild(el('div'));
+      body.appendChild(el('div', 'what', item.what + (item.suggestion ? ' <span class="tag info">suggestion</span>' : '')));
+      if (item.note) body.appendChild(el('div', 'note', item.note));
+      if (item.left && !checked) body.appendChild(el('div', 'left', `Left: ${item.left}`));
+      const status = checked && item.status !== 'info' ? 'done' : item.status;
+      li.appendChild(el('span', `tag ${status}`, LABEL[status]));
+    }
+    for (const g of list.querySelectorAll('.group')) {   // hide group labels with nothing under them
+      let n = g.nextElementSibling, any = false;
+      while (n && !n.classList.contains('group')) { if (!n.classList.contains('hidden')) any = true; n = n.nextElementSibling; }
+      g.classList.toggle('hidden', !any);
+    }
+    sec.classList.toggle('hidden', !shown);
+  }
+  document.getElementById('overall-text').textContent = `${done} of ${total} done · ${partial} partly done`;
+  document.getElementById('overall-count').textContent = `${Math.round(100 * done / total)}%`;
+  const [d, p] = document.querySelectorAll('#overall-bar i');
+  d.style.width = `${100 * done / total}%`; p.style.width = `${100 * partial / total}%`;
+}
+
+function drawDates() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = iso => Math.round((new Date(iso + 'T00:00') - today) / 864e5);
+  const dates = [['2026-12-07', 'Demo day 1: be ready'], ['2026-12-14', 'Final deliverables due, 11:59 PM ET (and demo day 2)']];
+  document.getElementById('dates').replaceChildren(...dates.map(([iso, what]) => {
+    const n = days(iso), box = el('div', `date${n >= 0 && n <= 3 ? ' urgent' : ''}`);
+    const when = new Date(iso + 'T00:00').toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
+    box.appendChild(el('strong', '', n > 1 ? `${n} days` : n === 1 ? 'Tomorrow' : n === 0 ? 'Today' : 'Passed'));
+    box.appendChild(el('span', '', `${when} · ${what}`));
+    return box;
+  }));
+}
+
+for (const b of document.querySelectorAll('.filters button')) b.onclick = () => {
+  filter = b.dataset.filter;
+  for (const o of document.querySelectorAll('.filters button')) o.setAttribute('aria-pressed', o === b);
+  draw();
+};
+document.getElementById('reset').onclick = () => { for (const k in ticks) delete ticks[k]; store.clear(); draw(); };
+drawDates(); draw();
+</script>
+</html>
