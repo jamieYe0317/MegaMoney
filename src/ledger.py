@@ -292,15 +292,27 @@ def spending_summary(user: dict, start_date: str = "", end_date: str = "",
 
 
 def _price_groups(rows: list[dict]) -> list[list[dict]]:
-    """Split one merchant's charges into price levels, so a merchant that
-    bills two plans (or a plan plus one-off purchases) is read as two series."""
-    groups = []
-    for t in sorted(rows, key=lambda t: t["amount"]):
-        if groups and t["amount"] <= 1.15 * groups[-1][0]["amount"]:
-            groups[-1].append(t)
-        else:
-            groups.append([t])
-    return groups
+    """Split one merchant's charges into series billed at a steady amount, so
+    a merchant that bills two plans (or a plan plus one-off purchases) is read
+    as two series.
+
+    A subscription charges the same amount to the cent, so the levels are
+    exact amounts. Two levels that do not overlap in time are one series whose
+    price changed, however big the change: a merchant billing two plans at
+    once has them interleaved instead. Only an amount seen more than once can
+    open a series, so a shop whose amount differs every time, like a weekly
+    grocery run, produces no series at all."""
+    levels = defaultdict(list)
+    for t in rows:
+        levels[round(t["amount"], 2)].append(t)
+    series = []
+    for level in sorted((sorted(v, key=lambda t: t["date"]) for v in levels.values()),
+                        key=lambda rows: rows[0]["date"]):
+        if series and series[-1][-1]["date"] <= level[0]["date"]:
+            series[-1].extend(level)   # the same series, at a new price
+        elif len(level) > 1:
+            series.append(level)
+    return series
 
 
 def recurring_charges(user: dict, today: date | None = None) -> dict:

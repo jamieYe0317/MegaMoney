@@ -115,7 +115,6 @@ def test_recurring_ignores_rent_and_transfers(user):
     assert not any("Zelle" in m or "Transfer" in m or "AUTOPAY" in m for m in merchants)
 
 
-@pytest.mark.xfail(strict=True, reason="Known gap: weekly groceries read as a subscription")
 def test_recurring_does_not_flag_groceries(user):
     assert "Trader Joe's" not in by_merchant(ledger.recurring_charges(user))
 
@@ -133,11 +132,15 @@ def test_leaks_finds_the_doubled_charge_only(user):
     assert [(p["merchant"], p["amount"]) for p in pairs] == [("Best Buy", FACTS["duplicate"])]
 
 
-@pytest.mark.xfail(strict=True, reason="Known gap: a rise over 15% splits Netflix into two "
-                                       "price levels, so the increase is never reported")
 def test_leaks_reports_netflix_price_increase(user):
     increases = ledger.find_leaks(user)["recurring_price_increases"]
-    assert any(i["merchant"] == "Netflix" for i in increases)
+    assert any(i["merchant"] == "Netflix" and i["increase"] == 2.50 for i in increases)
+
+
+def test_recurring_does_not_flag_a_bill_whose_amount_varies(user):
+    # Con Edison bills every month, but never twice for the same amount, so
+    # it is not a subscription with a price: the merchant map carries it.
+    assert "Con Edison" not in by_merchant(ledger.recurring_charges(user))
 
 
 # ---- Edge ledgers ------------------------------------------------------------

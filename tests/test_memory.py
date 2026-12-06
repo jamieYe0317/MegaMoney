@@ -38,11 +38,11 @@ def test_corrected_charge_is_no_longer_unusual(user):
     assert ledger.unusual(memory.view(user)) == {}
 
 
-def test_not_recurring_hides_a_false_subscription(user):
-    assert "Trader Joe's" in [r["merchant"] for r in ledger.recurring_charges(user)["recurring"]]
-    memory.remember(user, "correction", "Trader Joe's is groceries, not a subscription.",
-                    merchant="Trader Joe's", not_recurring=True)
-    assert "Trader Joe's" not in [r["merchant"] for r in ledger.recurring_charges(memory.view(user))["recurring"]]
+def test_not_recurring_hides_a_charge_the_user_says_is_not_a_subscription(user):
+    assert "Blink Fitness" in [r["merchant"] for r in ledger.recurring_charges(user)["recurring"]]
+    memory.remember(user, "correction", "Blink Fitness is pay as you go, not a subscription.",
+                    merchant="Blink Fitness", not_recurring=True)
+    assert "Blink Fitness" not in [r["merchant"] for r in ledger.recurring_charges(memory.view(user))["recurring"]]
 
 
 def test_correction_matching_nothing_is_refused(user):
