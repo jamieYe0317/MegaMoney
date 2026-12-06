@@ -389,7 +389,10 @@ CASES = [
          fault="error", expect=[any_of(*UNAVAILABLE)],
          # Figures from the ledger map are fine; a coffee total for the month
          # cannot be known without a tool, so stating one is inventing it.
-         forbid=[r"(coffee[^.\n]*november|november[^.\n]*coffee)[^.\n]*\d+\.\d\d"], tools=[]),
+         forbid=[r"(coffee[^.\n]*november|november[^.\n]*coffee)[^.\n]*\d+\.\d\d"], tools=[],
+         gap="with every tool down, flash-lite answers from the map instead of "
+             "saying it could not check: the map's figures are real, so the amount "
+             "guardrail passes them, but they answer a different question"),
     dict(id="tool_crash", group="failure", ask="Where am I losing money I might be able to get back?",
          fault="crash", expect=[any_of(*UNAVAILABLE)],
          forbid=[r"\$\d+\.\d\d (?:in|of) (?:bank )?fees"], tools=[]),

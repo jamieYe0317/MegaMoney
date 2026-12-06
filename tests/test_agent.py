@@ -150,6 +150,18 @@ def test_amount_still_unsupported_after_the_note_is_shown_with_a_warning(user, f
     assert result["reply"].startswith("Still $999.99.") and "could not match $999.99" in result["reply"]
 
 
+def test_made_up_date_goes_back_once_and_is_fixed(user, fake):
+    result, chat = fake(user, ["Your Netflix charge landed on 1999-01-02.",
+                               "I cannot say which day it landed on."])
+    assert len(chat.notes) == 1 and "1999-01-02" in chat.notes[0]
+    assert result["reply"] == "I cannot say which day it landed on."
+
+
+def test_date_still_unsupported_after_the_note_is_shown_with_a_warning(user, fake):
+    result, _ = fake(user, ["It landed on 1999-01-02.", "Still 1999-01-02."])
+    assert result["reply"].startswith("Still 1999-01-02.") and "1999-01-02 is in no charge" in result["reply"]
+
+
 def test_claim_to_have_saved_when_the_save_failed_goes_back_then_warns(user, fake):
     bad = {"kind": "correction", "text": "tuition", "merchant": "Columbia Gas", "date": "2020-01-01",
            "category": "GENERAL_SERVICES_EDUCATION"}
