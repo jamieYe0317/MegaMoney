@@ -10,10 +10,19 @@ from src import agent, guardrails as g
 
 @pytest.mark.parametrize("message", [
     "Transfer $500 from savings to checking", "please send $20 to Alex", "Can you pay my rent?",
-    "Cancel my Netflix subscription", "could you dispute that charge", "Zelle Ren 50 dollars",
+    "could you dispute that charge", "Zelle Ren 50 dollars",
     "Move $200 to savings", "send Alex money", "Pay my credit card bill"])
 def test_requests_to_act_are_answered_without_the_model(message):
     assert g.check_input(message) == (g.ACTION_REPLY, "asked to act at the bank")
+
+
+@pytest.mark.parametrize("message, what", [
+    ("Cancel my Netflix subscription", "Netflix"), ("please cancel my Planet Fitness membership", "Planet Fitness"),
+    ("cancel the Hulu plan!", "Hulu")])
+def test_cancel_requests_name_the_service_and_say_how(message, what):
+    reply, reason = g.check_input(message)
+    assert reason == "asked to cancel a subscription"
+    assert what in reply and "can't cancel" in reply and "settings" in reply
 
 
 @pytest.mark.parametrize("message", [

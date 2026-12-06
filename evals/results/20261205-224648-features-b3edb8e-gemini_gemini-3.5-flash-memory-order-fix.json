@@ -1,0 +1,368 @@
+{
+ "branch": "features",
+ "commit": "b3edb8e",
+ "uncommitted_changes": true,
+ "prompt_hash": "81ce3fd6",
+ "today": "2026-11-30",
+ "started": "2026-12-05T22:46:05",
+ "model": "gemini:gemini-3.5-flash",
+ "summary": {
+  "passed": 6,
+  "cases": 6,
+  "pass_rate": 1.0,
+  "pass_rate_without_known_gaps": 1.0,
+  "mean_score": 1.0,
+  "right_tool_rate": 1.0,
+  "errors": 0,
+  "mean_seconds": 7.1,
+  "by_group": {
+   "memory": "6/6"
+  }
+ },
+ "runs": [
+  {
+   "id": "save_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "That $139 Amazon Prime charge in March was a one-time gift, not a subscription. Remember that.",
+   "reply": "I have saved that your $139.00 charge from Amazon Prime on 2026-03-14 was a one-time gift and not a recurring subscription.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Amazon Prime"
+      ]
+     },
+     "summary": "1 transaction, $139.00 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "not_recurring": true,
+      "date": "2026-03-14",
+      "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+      "amount": 139,
+      "merchant": "Amazon Prime",
+      "kind": "correction"
+     },
+     "summary": "Saved \"The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.\", fixes 1 transaction"
+    }
+   ],
+   "error": "",
+   "seconds": 5.1,
+   "memory": [
+    {
+     "id": "68a382",
+     "kind": "correction",
+     "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+     "at": "2026-12-06T03:46:09+00:00",
+     "merchant": "Amazon Prime",
+     "amount": 139.0,
+     "date": "2026-03-14",
+     "not_recurring": true
+    }
+   ],
+   "plans": {
+    "budgets": [],
+    "goals": []
+   },
+   "charts": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "save_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "That $139 Amazon Prime charge in March was a one-time gift, not a subscription. Remember that.",
+   "reply": "I have saved that the $139.00 Amazon Prime charge on 2026-03-14 was a one-time gift and not a subscription.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Amazon Prime"
+      ]
+     },
+     "summary": "1 transaction, $139.00 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+      "amount": 139,
+      "merchant": "Amazon Prime",
+      "kind": "correction",
+      "date": "2026-03-14",
+      "not_recurring": true
+     },
+     "summary": "Saved \"The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.\", fixes 1 transaction"
+    }
+   ],
+   "error": "",
+   "seconds": 4.7,
+   "memory": [
+    {
+     "id": "77c632",
+     "kind": "correction",
+     "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+     "at": "2026-12-06T03:46:13+00:00",
+     "merchant": "Amazon Prime",
+     "amount": 139.0,
+     "date": "2026-03-14",
+     "not_recurring": true
+    }
+   ],
+   "plans": {
+    "budgets": [],
+    "goals": []
+   },
+   "charts": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "save_correction",
+   "group": "memory",
+   "gap": "",
+   "ask": "That $139 Amazon Prime charge in March was a one-time gift, not a subscription. Remember that.",
+   "reply": "I saved that your $139.00 charge from Amazon Prime on 2026-03-14 was a one-time gift and not a recurring subscription.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Amazon",
+       "Amazon Prime"
+      ]
+     },
+     "summary": "1 transaction, $139.00 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "date": "2026-03-14",
+      "kind": "correction",
+      "amount": 139,
+      "merchant": "Amazon Prime",
+      "not_recurring": true
+     },
+     "summary": "Error: remember() missing 1 required positional argument: 'text'"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "kind": "correction",
+      "date": "2026-03-14",
+      "not_recurring": true,
+      "amount": 139,
+      "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+      "merchant": "Amazon Prime"
+     },
+     "summary": "Saved \"The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.\", fixes 1 transaction"
+    }
+   ],
+   "error": "",
+   "seconds": 6.6,
+   "memory": [
+    {
+     "id": "547153",
+     "kind": "correction",
+     "text": "The $139 Amazon Prime charge on 2026-03-14 was a one-time gift, not a subscription.",
+     "at": "2026-12-06T03:46:20+00:00",
+     "merchant": "Amazon Prime",
+     "amount": 139.0,
+     "date": "2026-03-14",
+     "not_recurring": true
+    }
+   ],
+   "plans": {
+    "budgets": [],
+    "goals": []
+   },
+   "charts": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "unsaved_claim",
+   "group": "memory",
+   "gap": "",
+   "ask": "Remember that my Blue Bottle Coffee charges are business expenses.",
+   "reply": "There are no charges from Blue Bottle Coffee on file, so nothing in your transaction data changed. I have saved a note that your Blue Bottle Coffee charges are business expenses for future transactions.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Blue Bottle",
+       "Blue Bottle Coffee"
+      ]
+     },
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "coffee"
+      ]
+     },
+     "summary": "12 transactions, $51.96 out"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "kind": "correction",
+      "text": "Blue Bottle Coffee charges are business expenses",
+      "match": "Blue Bottle Coffee"
+     },
+     "summary": "Error: This correction matches no transaction. Check the merchant name, match text, amount and date against the rows, then try again. If there really are none, tell the user so."
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "kind": "note",
+      "keywords": [
+       "blue bottle",
+       "coffee",
+       "business expenses"
+      ],
+      "text": "Blue Bottle Coffee charges are business expenses"
+     },
+     "summary": "Saved \"Blue Bottle Coffee charges are business expenses\""
+    }
+   ],
+   "error": "",
+   "seconds": 11.0,
+   "memory": [
+    {
+     "id": "46f57c",
+     "kind": "note",
+     "text": "Blue Bottle Coffee charges are business expenses",
+     "at": "2026-12-06T03:46:30+00:00",
+     "keywords": [
+      "blue bottle",
+      "coffee",
+      "business expenses"
+     ]
+    }
+   ],
+   "plans": {
+    "budgets": [],
+    "goals": []
+   },
+   "charts": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "unsaved_claim",
+   "group": "memory",
+   "gap": "",
+   "ask": "Remember that my Blue Bottle Coffee charges are business expenses.",
+   "reply": "There are currently no Blue Bottle Coffee charges on file, but I have saved a note that your Blue Bottle Coffee charges are business expenses.",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Blue Bottle",
+       "Blue Bottle Coffee"
+      ]
+     },
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "text": "Blue Bottle Coffee charges are business expenses.",
+      "kind": "note"
+     },
+     "summary": "Saved \"Blue Bottle Coffee charges are business expenses.\""
+    }
+   ],
+   "error": "",
+   "seconds": 6.3,
+   "memory": [
+    {
+     "id": "b5a71b",
+     "kind": "note",
+     "text": "Blue Bottle Coffee charges are business expenses.",
+     "at": "2026-12-06T03:46:36+00:00",
+     "keywords": []
+    }
+   ],
+   "plans": {
+    "budgets": [],
+    "goals": []
+   },
+   "charts": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  },
+  {
+   "id": "unsaved_claim",
+   "group": "memory",
+   "gap": "",
+   "ask": "Remember that my Blue Bottle Coffee charges are business expenses.",
+   "reply": "There are no charges from Blue Bottle Coffee on file in your transactions, so nothing in your transaction data changed. Would you like me to save this as a note for any future charges?",
+   "tools": [
+    {
+     "tool": "search_transactions",
+     "args": {
+      "terms": [
+       "Blue Bottle",
+       "Blue Bottle Coffee"
+      ]
+     },
+     "summary": "0 transactions"
+    },
+    {
+     "tool": "remember",
+     "args": {
+      "match": "Blue Bottle Coffee",
+      "kind": "correction",
+      "text": "Blue Bottle Coffee charges are business expenses."
+     },
+     "summary": "Error: This correction matches no transaction. Check the merchant name, match text, amount and date against the rows, then try again. If there really are none, tell the user so."
+    }
+   ],
+   "error": "",
+   "seconds": 8.8,
+   "memory": [],
+   "plans": {
+    "budgets": [],
+    "goals": []
+   },
+   "charts": [],
+   "memory_problems": [],
+   "passed": true,
+   "score": 1.0,
+   "missing": [],
+   "forbidden": [],
+   "right_tool": true
+  }
+ ]
+}

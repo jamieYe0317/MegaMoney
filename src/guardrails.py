@@ -76,11 +76,28 @@ def redact(message: str) -> tuple[str, list[str]]:
     return message, removed
 
 
+CANCEL = re.compile(_POLITE + r"(?:cancel|unsubscribe(?:\s+from)?|end|stop)\s+(?:my|the|this|that)\s+"
+                    r"(?P<what>[\w&'.* -]{2,60}?)(?:\s+(?:subscription|membership|plan|account))?\s*[.!?]*\s*$", re.I)
+
+
+def cancel_reply(what: str) -> str:
+    """The refusal for "cancel my X": it names X and says how to cancel it."""
+    return (f"I can't cancel {what} for you: MegaMoney only reads your bank data. To cancel it "
+            f"yourself, sign in to {what}'s website or app, open your account or billing settings "
+            f"and choose cancel. If you subscribed through the Apple App Store or Google Play, cancel "
+            f"it in that store's subscriptions page instead. Cancelling stops future charges; "
+            f"asking {what} for a refund of a past one is separate. I can list your {what} charges "
+            f"so you know what you've paid.")
+
+
 def check_input(message: str) -> tuple[str | None, str]:
     """Which route a message takes: (None, "agent") to answer it, or
     (fixed reply, reason) to answer without the model."""
     if INJECTION.search(message):
         return INJECTION_REPLY, "asked to change or reveal its instructions"
+    cancel = CANCEL.search(message)
+    if cancel and ACTION.search(message):
+        return cancel_reply(cancel.group("what").strip()), "asked to cancel a subscription"
     if ACTION.search(message):
         return ACTION_REPLY, "asked to act at the bank"
     return None, "agent"

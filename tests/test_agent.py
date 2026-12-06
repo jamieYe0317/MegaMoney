@@ -73,20 +73,37 @@ def test_bad_arguments_return_error_to_model(user, fake):
     assert "error" in chat.results[0]
 
 
-def test_empty_reply_is_replaced(user, fake):
-    assert fake(user, [""])[0]["reply"] == "I could not find an answer to that."
+def test_empty_reply_gets_a_second_try(user, fake):
+    result, chat = fake(user, ["", "Your checking balance is $2450.12."])
+    assert result["reply"] == "Your checking balance is $2450.12." and len(chat.notes) == 1
 
 
-def test_only_memory_tools_write(user):
-    """No tool can touch the bank; the four ledger tools change nothing at all."""
+def test_empty_reply_twice_is_replaced(user, fake):
+    assert fake(user, ["", ""])[0]["reply"] == ("I could not put together an answer to that. "
+                                                 "Please try asking again.")
+
+
+def test_only_memory_and_plan_tools_write(user):
+    """No tool can touch the bank; only memory and plan tools change the user."""
     import copy
-    assert set(agent.TOOLS) == {"search_transactions", "spending_summary", "recurring_charges",
-                                "find_leaks", "remember", "recall", "forget"}
     assert agent.MEMORY_TOOLS == {"remember", "recall", "forget"}
+    assert agent.PLAN_TOOLS == {"set_budget", "set_goal", "remove_plan"}
+    user.setdefault("plans", {"budgets": [], "goals": []})
     before = copy.deepcopy(user)
-    for name in set(agent.TOOLS) - agent.MEMORY_TOOLS:
+    for name in set(agent.TOOLS) - agent.MEMORY_TOOLS - agent.PLAN_TOOLS:
         agent._run(user, name, {})
     assert user == before
+
+
+def test_charts_come_back_with_the_reply(user, fake):
+    result, _ = fake(user, [[("chart", {"kind": "spending_by_month"})], "Here is your spending by month."])
+    assert result["charts"] and result["charts"][0]["kind"] == "spending_by_month"
+
+
+def test_saving_a_budget_is_not_a_false_save_claim(user, fake):
+    result, chat = fake(user, [[("set_budget", {"name": "Coffee", "monthly_limit": 50, "terms": ["coffee"]})],
+                               "I've saved a $50 monthly budget for coffee."])
+    assert not getattr(chat, "notes", []) and user["plans"]["budgets"][0]["limit"] == 50
 
 
 def test_system_prompt_marks_ledger_as_data_and_states_dates(user, fake):

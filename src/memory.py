@@ -185,18 +185,20 @@ def remember(user: dict, kind: str, text: str, merchant: str = "", match: str = 
         category = re.sub(r"[^A-Z_]", "", str(category or "").upper().replace(" ", "_"))[:60]
         if not (merchant or match):
             return {"error": "A correction needs merchant or match to say which transactions it fixes."}
-        if not (category or rename or not_recurring):
-            return {"error": "A correction needs category, rename or not_recurring."}
         if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             return {"error": "date must be YYYY-MM-DD."}
         m.update({k: v for k, v in {"merchant": merchant.strip(), "match": match.strip(),
                                     "amount": None if amount in (None, "") else round(abs(float(amount)), 2),
                                     "date": date, "category": category, "rename": rename.strip()[:60],
                                     "not_recurring": bool(not_recurring)}.items() if v or k == "amount"})
+        # Which rows it fixes comes first: "no such charge" is the news the user needs.
         n = matched(user, m)
         if not n:
             return {"error": "This correction matches no transaction. Check the merchant name, "
-                             "match text, amount and date against the rows, then try again."}
+                             "match text, amount and date against the rows, then try again. If "
+                             "there really are none, tell the user so."}
+        if not (category or rename or not_recurring):
+            return {"error": "A correction needs category, rename or not_recurring."}
     else:
         m["keywords"] = [str(k).lower()[:30] for k in (keywords or [])][:10]
     duplicate = next((old for old in memory if old["kind"] == kind and old["text"].lower() == text.lower()), None)
