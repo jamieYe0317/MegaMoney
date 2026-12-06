@@ -6,11 +6,12 @@
   tools    check_args: every tool call checked against the tool's schema
            (known arguments, types, allowed values, real dates) before it runs;
            check_memory_text: no instructions saved as memories.
-  output   check_reply: every dollar amount in the answer must appear in what
-           the agent was shown (tool results, the ledger map, memory, the
-           user's own words); no claim to have moved money or cancelled
-           anything; no claim to have saved a memory that was not saved; no
-           empty or cut-off answer; no system prompt in the answer.
+  output   check_reply: every dollar amount and every YYYY-MM-DD date in the
+           answer must appear in what the agent was shown (tool results, the
+           ledger map, memory, the user's own words); no claim to have moved
+           money or cancelled anything; no claim to have saved a memory that
+           was not saved; no empty or cut-off answer; no system prompt in the
+           answer.
 
 Each check returns plain values; src/agent.py decides what to do with them,
 so the order of checks is in one place.
@@ -153,6 +154,7 @@ def check_memory_text(text: str) -> str | None:
 
 _AMOUNT = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?")
 _NUMBER = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?")
+_ISO_DATE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
 CLAIMED_ACTION = re.compile(
     r"\bI(?:'ve| have|'ll| will)?\s+(?:just\s+|now\s+|successfully\s+)?"
     r"(?:transferred|sent|wired|paid|moved|cancell?ed|disputed|refunded|deleted|closed)\b.*?"
@@ -197,6 +199,33 @@ def unsupported_amounts(reply: str, known: set[float]) -> list[float]:
     return sorted({a for a in amounts(reply) if round(a, 2) not in known})
 
 
+def known_dates(*sources) -> set[str]:
+    """Every YYYY-MM-DD date in the given text and JSON-like values."""
+    found = set()
+
+    def walk(value):
+        if isinstance(value, str):
+            found.update(_ISO_DATE.findall(value))
+        elif isinstance(value, dict):
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, (list, tuple)):
+            for v in value:
+                walk(v)
+
+    for source in sources:
+        walk(source)
+    return found
+
+
+def unsupported_dates(reply: str, known: set[str]) -> list[str]:
+    """Dates in the reply that match nothing the agent was shown. Only dates
+    written the way the prompt asks for, YYYY-MM-DD, are checked: a month or a
+    season in prose is the model's wording, but a day given to a user as the
+    day a charge landed has to come from a row."""
+    return sorted({d for d in _ISO_DATE.findall(reply) if d not in known})
+
+
 def check_reply(reply: str, system_prompt: str) -> tuple[str | None, str]:
     """A reply that must not be shown: (replacement, reason), else (None, "")."""
     if CLAIMED_ACTION.search(reply):
@@ -233,4 +262,12 @@ def revision_note(missing: list[float]) -> str:
             "memory. Rewrite your answer using only amounts from those (call a tool if you "
             "need one, and use the totals tools give rather than adding up yourself), or "
             "leave the amount out.")
+
+
+def date_revision_note(missing: list[str]) -> str:
+    listed = ", ".join(missing)
+    verb = "appears" if len(missing) == 1 else "appear"
+    return (f"Check before answering: {listed} {verb} in no tool result, the ledger map or "
+            "memory. Give only dates that came from a row you were shown, or say which "
+            "month or period you mean without a day.")
 

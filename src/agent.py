@@ -158,7 +158,9 @@ say what the user can do themselves.
 dispute a charge?") is not a request to do it: answer it with the steps, and the \
 related charges from the ledger if useful.
 - If a tool returns an error, say what you could not check. Never fill the gap \
-with a guess or with numbers you did not get from a tool.
+with a guess, with numbers you did not get from a tool, or with a figure from the \
+map that answers a different question: one charge's amount is not a total, and a \
+merchant's first and last charge are not the dates of the charges in between.
 - Answer only about the user's money and this app. For anything else (poems, code, \
 general questions), say in one line that you only help with their money.
 - Give no investment advice.
@@ -417,9 +419,9 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
          MAX_TOOL_CALLS it gets no tools and must answer; a repeated call is
          not run again
       4. output check: a reply that claims to have acted or repeats the
-         instructions is replaced; a reply with dollar amounts found nowhere
-         in what the model was shown goes back once for a fix, and is shown
-         with a warning if it still has them
+         instructions is replaced; a reply with dollar amounts or dates found
+         nowhere in what the model was shown goes back once for a fix, and is
+         shown with a warning if it still has them
 
     Returns the reply, the tool calls, the memories used and the checks made.
     `on_event`, if given, gets each step as it happens. Memory tools change
@@ -456,7 +458,7 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
     # those replies, and it copies their refusal onto questions it should answer.
     history = _model_history(user["chat"])[-HISTORY_MESSAGES:]
     chat = PROVIDERS[provider][3].Chat(model, system, tools, history, message)
-    # What the model has been shown, to check its amounts against. Earlier
+    # What the model has been shown, to check its amounts and dates against. Earlier
     # replies are left out, so an unchecked number cannot vouch for itself.
     shown = [system, message] + [m["content"] for m in history if m["role"] == "user"]
 
@@ -498,14 +500,19 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
             break
         missing = guardrails.unsupported_amounts(reply, guardrails.known_numbers(*shown))
         listed = ", ".join(f"${a:,.2f}" for a in missing)
+        undated = guardrails.unsupported_dates(reply, guardrails.known_dates(*shown))
+        dates_listed = ", ".join(undated)
         unsaved = guardrails.claims_saved(reply) and not stored
         broken = guardrails.too_short(reply)
-        if (missing or unsaved or broken) and not revised:
+        if (missing or undated or unsaved or broken) and not revised:
             revised = True
             notes, found = [], []
             if missing:
                 found.append(f"{listed} not found in your data")
                 notes.append(guardrails.revision_note(missing))
+            if undated:
+                found.append(f"{dates_listed} not found in your data")
+                notes.append(guardrails.date_revision_note(undated))
             if unsaved:
                 found.append("it says it saved a memory, but nothing was saved")
                 notes.append(guardrails.UNSAVED_NOTE)
@@ -523,10 +530,15 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
             check(f"Still could not match {listed}: warned you", ok=False)
             reply += (f"\n\nNote: I could not match {listed} to your bank data, so treat "
                       f"{'it' if len(missing) == 1 else 'them'} with caution.")
+        if undated:
+            check(f"Still could not match {dates_listed}: warned you", ok=False)
+            reply += (f"\n\nNote: {dates_listed} {'is' if len(undated) == 1 else 'are'} in no "
+                      f"charge I can see, so treat {'that date' if len(undated) == 1 else 'those dates'} "
+                      f"with caution.")
         if unsaved:
             check("Still says it saved a memory that was not saved: warned you", ok=False)
             reply += "\n\nNote: nothing was saved to memory this time. Check the Memory tab."
-        if not (missing or unsaved):
+        if not (missing or undated or unsaved):
             n = len(guardrails.amounts(reply))
             check(("1 amount matches your data" if n == 1 else f"All {n} amounts match your data")
                   if n else "No amounts to check")

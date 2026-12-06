@@ -62,9 +62,10 @@ python evals/compare.py --latest 2
 - **Pass** means the reply has every expected fact and none of the forbidden ones.
   Money matches to the cent with or without `$` and commas. Dates match in common
   forms (2026-10-15, Oct 15, October 15, 10/15).
-- **Known gaps** (`gap=` in `cases.py`) are things the current ledger tools cannot
-  find. They are expected to fail now. The report shows the pass rate with and
-  without them, so a fix shows up as a jump. Nothing is marked as a gap today.
+- **Known gaps** (`gap=` in `cases.py`) are weaknesses we know about and have not
+  closed: something the ledger tools cannot find, or a reply the model gets wrong
+  every time. They are expected to fail now, and each one says why. The report
+  shows the pass rate with and without them, so a fix shows up as a jump.
 - **Right tool** is reported but not scored: a good answer by another route still passes.
 - The checks look for facts, not wording. Read the saved replies in `results/`
   when a score changes, since a reply can pass and still be unhelpful.

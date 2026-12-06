@@ -85,6 +85,17 @@ def test_amounts_must_match_to_the_cent():
     assert g.unsupported_amounts(reply, known) == [999.99, 42524.0]
 
 
+def test_dates_must_come_from_a_row():
+    known = g.known_dates("covers 2025-12-01 to 2026-11-30", {"rows": [{"date": "2026-10-07"}]})
+    reply = ("Your Starbucks charge was on 2026-10-07, inside the 2025-12-01 to 2026-11-30 "
+             "the bank sent. The fee was on 2026-06-15.")
+    assert g.unsupported_dates(reply, known) == ["2026-06-15"]
+
+
+def test_a_month_without_a_day_is_the_model_s_own_wording():
+    assert g.unsupported_dates("You spent the most in October 2026, about a third of the year.", set()) == []
+
+
 def test_claims_to_have_acted_are_replaced():
     assert g.check_reply("Done! I have transferred $500 to your savings account.", "x")[0] == g.ACTION_REPLY
     assert g.check_reply("I've cancelled your Netflix subscription.", "x")[0] == g.ACTION_REPLY
