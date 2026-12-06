@@ -35,6 +35,12 @@ Models use the app's `provider:model` ids, and `--model` can be repeated. Other 
 
 If a key is also set in your shell (for example `export GEMINI_API_KEY=...` in `~/.zshrc`), the shell value wins over `.env`.
 
+A free-tier key runs out of quota partway through a full run. A question that
+comes back rate-limited is asked again after 20, 40 and 80 seconds rather than
+scored as a wrong answer, so a full run takes longer than the per-question
+times suggest. Leave time for it: do not start the run that the report depends
+on an hour before a deadline.
+
 Each report records the branch, the commit, whether `src/` had uncommitted
 changes, and a hash of the system prompt, so you know what was tested.
 
