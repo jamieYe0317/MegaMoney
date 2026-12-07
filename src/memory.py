@@ -1,6 +1,6 @@
 """What the user has told MegaMoney, kept between conversations.
 
-Two kinds of memory, both saved in the user's record (user["memory"]):
+Three kinds of memory, all saved in the user's record (user["memory"]):
 
   correction  a fix to the bank's data: this charge is really tuition, this
               merchant has a better name, this is not a subscription. It
@@ -11,6 +11,13 @@ Two kinds of memory, both saved in the user's record (user["memory"]):
   note        anything else worth keeping: a budget, a goal, a fact about the
               user's money. Notes change no data; they are retrieved when a
               question is about them.
+  profile     a lasting fact about the user's life and money (pay, job,
+              household, what an employer pays back). A short list, in every
+              prompt whatever the question, like a user profile. A profile fact
+              may say some spending is covered (covers: a habit or merchant,
+              so many purchases a week or so much a month): spending_habits
+              then leaves the covered part out of its judgments. Totals are
+              never changed: the money did leave the account.
 
 Retrieval is by words, not by meaning: a memory is relevant when it shares
 words with the question (merchant, category, its text). Memories here are
@@ -24,7 +31,8 @@ from datetime import datetime, timezone
 
 MAX_MEMORIES = 200
 MAX_TEXT = 300
-KINDS = ("correction", "note")
+KINDS = ("correction", "note", "profile")
+MAX_PROFILE = 20   # profile facts go in every prompt, so the list stays short
 # Plaid's top-level categories. A corrected category under one of them keeps
 # that parent, so grouping by category still works.
 PRIMARY = ("INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "BANK_FEES", "ENTERTAINMENT",
@@ -101,8 +109,16 @@ def matched(user: dict, m: dict) -> int:
     return sum(_matches(m, t) for t in user["transactions"].values())
 
 
+def _covers_text(c: dict) -> str:
+    what = c.get("habit") or c.get("merchant")
+    amount = (f"{c['per_week']:g} a week" if c.get("per_week") else f"${c['monthly_amount']:,.2f} a month")
+    return f"covers {amount} of {what}"
+
+
 def describe(user: dict, m: dict) -> str:
     """One line for a memory, as the model and the page see it."""
+    if m["kind"] == "profile" and m.get("covers"):
+        return f"{m['text']} ({_covers_text(m['covers'])})"
     if m["kind"] != "correction":
         return m["text"]
     n = matched(user, m)
@@ -129,14 +145,16 @@ def relevant(user: dict, question: str, limit: int = 6, kind: str = "note") -> l
 
 
 def prompt_block(user: dict, question: str) -> tuple[str, list[dict]]:
-    """What goes in the system prompt for this question: every correction
-    (they are already applied to the data) and the notes relevant to it.
+    """What goes in the system prompt for this question: every profile fact
+    (always), every correction (they are already applied to the data) and the
+    notes relevant to it.
     Returns the text and the memories retrieved for this question: the
     relevant notes and the corrections that share words with it."""
     fixes, notes = corrections(user), relevant(user, question)
     if not user.get("memory"):
         return "Nothing saved yet.", []
-    lines = [f"[{m['id']}] ({m['kind']}) {describe(user, m)}" for m in fixes + notes]
+    profile = [m for m in user["memory"] if m["kind"] == "profile"]
+    lines = [f"[{m['id']}] ({m['kind']}) {describe(user, m)}" for m in profile + fixes + notes]
     rest = sum(m["kind"] == "note" for m in user["memory"]) - len(notes)
     if rest:
         lines.append(f"{rest} other note{'' if rest == 1 else 's'} saved that do not match this "
@@ -161,6 +179,8 @@ def public(user: dict) -> list[dict]:
     out = []
     for m in reversed(user.get("memory", [])):
         entry = {"id": m["id"], "kind": m["kind"], "text": m["text"], "at": m["at"]}
+        if m.get("covers"):
+            entry["covers"] = _covers_text(m["covers"])
         if m["kind"] == "correction":
             entry.update(applied=matched(user, m), **_changes(user, m))
         out.append(entry)
@@ -171,7 +191,8 @@ def public(user: dict) -> list[dict]:
 
 def remember(user: dict, kind: str, text: str, merchant: str = "", match: str = "",
              amount: float | None = None, date: str = "", category: str = "", rename: str = "",
-             not_recurring: bool = False, keywords=None) -> dict:
+             not_recurring: bool = False, keywords=None, covers_habit: str = "", covers_merchant: str = "",
+             covers_per_week: float | None = None, covers_monthly_amount: float | None = None) -> dict:
     text = " ".join(str(text or "").split())
     if kind not in KINDS:
         return {"error": f"kind must be one of {list(KINDS)}."}
@@ -199,6 +220,21 @@ def remember(user: dict, kind: str, text: str, merchant: str = "", match: str = 
                              "there really are none, tell the user so."}
         if not (category or rename or not_recurring):
             return {"error": "A correction needs category, rename or not_recurring."}
+    elif kind == "profile":
+        if sum(old["kind"] == "profile" for old in memory) >= MAX_PROFILE:
+            return {"error": f"The profile is full ({MAX_PROFILE} facts). Ask the user which to forget."}
+        if covers_habit or covers_merchant or covers_per_week or covers_monthly_amount:
+            per_week = float(covers_per_week or 0)
+            monthly = float(covers_monthly_amount or 0)
+            if not (covers_habit or covers_merchant):
+                return {"error": "A cover needs covers_habit or covers_merchant: what is paid back."}
+            if per_week <= 0 and monthly <= 0:
+                return {"error": "A cover needs covers_per_week or covers_monthly_amount above 0, "
+                                 "as the user said it."}
+            m["covers"] = {k: v for k, v in {"habit": covers_habit, "merchant": covers_merchant.strip()[:60],
+                                             "per_week": round(per_week, 2) if per_week > 0 else None,
+                                             "monthly_amount": round(monthly, 2) if monthly > 0 else None}.items()
+                           if v}
     else:
         m["keywords"] = [str(k).lower()[:30] for k in (keywords or [])][:10]
     duplicate = next((old for old in memory if old["kind"] == kind and old["text"].lower() == text.lower()), None)

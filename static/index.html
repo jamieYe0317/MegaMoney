@@ -387,6 +387,11 @@
           <button type="submit" id="memory-save">Save</button>
         </form>
         <input id="memory-search" class="memory-search" type="search" placeholder="Search memory" hidden>
+        <div class="card" id="profile-card">
+          <h3>Profile <span id="profile-count"></span></h3>
+          <p class="sub explain">Lasting facts about you, used in every answer. Say something like "my company reimburses 10 coffees a week".</p>
+          <ul class="rows mem" id="profile"></ul>
+        </div>
         <div class="card" id="corrections-card">
           <h3>Corrections <span id="corrections-count"></span></h3>
           <p class="sub explain">Fixes to your bank's labels. They change every answer, total and chart.</p>
@@ -1079,7 +1084,8 @@ function memoryRow(m) {
     if (m.not_recurring) change.appendChild(el('span', 'now', 'not a subscription'));
   }
   left.appendChild(el('span', 'detail', m.kind === 'correction'
-    ? `Fixes ${m.applied} transaction${m.applied === 1 ? '' : 's'} · saved ${day(m.at)}` : `Saved ${day(m.at)}`));
+    ? `Fixes ${m.applied} transaction${m.applied === 1 ? '' : 's'} · saved ${day(m.at)}`
+    : `${m.covers ? `${m.covers[0].toUpperCase()}${m.covers.slice(1)} · ` : ''}Saved ${day(m.at)}`));
   const remove = li.appendChild(el('button', 'remove', '×'));
   remove.title = 'Forget this'; remove.setAttribute('aria-label', 'Forget this');
   remove.onclick = () => run(remove, async () => showDashboard(await api('/api/memory/delete', {id: m.id})));
@@ -1090,6 +1096,7 @@ function drawMemory() {
   const query = $('memory-search').value.trim().toLowerCase();
   const shown = memoryItems.filter(m => !query || m.text.toLowerCase().includes(query));
   for (const [kind, list, countId, empty] of [
+      ['profile', 'profile', 'profile-count', 'None yet. Tell it about your job, pay or what your employer pays back.'],
       ['correction', 'corrections', 'corrections-count', 'None yet. Say something like "that Columbia payment is tuition, not a gas bill".'],
       ['note', 'notes', 'notes-count', 'None yet. Say something like "my food budget is $300 a month", or add one above.']]) {
     const items = shown.filter(m => m.kind === kind);
