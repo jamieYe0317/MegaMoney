@@ -19,11 +19,13 @@ planning and charts were added.
 
 ## The three that failed, and why
 
-- `subscriptions`: the agent listed KFC, McDonald's and Starbucks among the
-  subscriptions. They are Plaid Sandbox rows that happen to charge the same
-  amount every month, so `recurring_charges` is right to return them and the
-  model is right to believe it; the case forbids them because a human would
-  not call a fast-food habit a subscription. It passes on about half of runs.
+- `price_increases`: asked "Did any of my subscriptions go up in price?", the
+  agent called `find_leaks`, which reported 2 price rises (Spotify $11.99 to
+  $12.99, Planet Fitness $15.00 to $24.99), and then answered "None of your
+  subscriptions increased in price." The reply has no amounts or dates, so the
+  output checks have nothing to trace: contradicting a tool result in words is
+  a failure they cannot see. The case passed on every Gemini Flash run since
+  the memory and guardrail work.
 - `tool_errors` (marked a known gap in `cases.py`): with every tool returning
   an error, the agent answers "You spent $4.33 on coffee in October 2026"
   instead of saying it could not check. The $4.33 is real, the latest Starbucks

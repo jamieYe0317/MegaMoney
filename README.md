@@ -5,7 +5,8 @@ Log in, connect your bank through Plaid, then ask a read-only chat agent about y
 It answers questions ("what am I paying for every month?", "is there any money I could
 get back?"), keeps what you tell it between chats, plans ahead with budgets, goals,
 upcoming bills, what-ifs, cash flow, net worth and loan payoff, and draws charts. It
-cannot move money: every tool only reads.
+cannot move money: no tool can act at the bank, and the only tools that write save
+the user's own memories, budgets and goals inside MegaMoney.
 
 ## Settings
 

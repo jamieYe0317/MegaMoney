@@ -483,11 +483,15 @@ crashing tools used to invent transaction \emph{dates}, which is what prompted
 the date check described above; with that check in place the agent now says it
 has no dates for those charges.
 
-\textbf{The subscriptions case} fails about half the time because the agent
-lists KFC and McDonald's among the subscriptions. Plaid's Sandbox charges those
-the same amount every month, so the tool is right to return them and the model
-is right to believe it; a human would still not call lunch a subscription. We
-left the case strict rather than weaken it.
+\textbf{The price-increases case} failed in a way no output check can see.
+Asked whether any subscription went up in price, the agent called
+\code{find\_leaks}, which reported two price rises (Spotify \$11.99 to \$12.99,
+Planet Fitness \$15.00 to \$24.99), and answered ``None of your subscriptions
+increased in price.'' The reply contains no amount and no date, so there is
+nothing to trace: a model that contradicts its tool in words passes every
+provenance check. The case passed on every Gemini Flash run since the memory
+and guardrail work; it is the small model reading a result and summarising it
+wrongly.
 
 \textbf{Rate limits} shaped the last day of work. A full run is about sixty
 model calls and the free tier throttles well before that, so the runner now

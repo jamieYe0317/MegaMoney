@@ -189,12 +189,12 @@ s.box(LX, 1080, LW, 80, "end", "Safe replacement shown", ["The flagged reply nev
 s.arrow([(MX, 1120), (LX + LW, 1120)], GREEN, "blocked", at=(265, 1113), anchor="middle")
 
 s.box(MX, 1198, MW, 140, "guard", "Output check 2", [
-    "Every $ amount must appear in what the model was shown",
-    "Says “I saved …” but no save succeeded?",
+    "Every $ amount and YYYY-MM-DD date must appear",
+    "in what the model was shown; no false “I saved …”",
     "Empty or cut off (under 2 words)?",
     "First time: sent back to the model once with a note.",
     "Still wrong: empty → “could not put together an answer”;",
-    "amounts → warning added; false save → note added"])
+    "amounts or dates → warning added; false save → note added"])
 s.arrow([(cx, 1166), (cx, 1198)])
 s.arrow([(MX, 1240), (282, 1240), (282, 935), (MX, 935)], AMBER, "revise once", at=(276, 1258), anchor="end")
 
@@ -251,7 +251,7 @@ t.box(330, 140, 240, 100, "guard", "API + request checks", ["login (scrypt passw
 t.box(600, 140, 240, 100, "guard", "Input guardrail", ["injection → refuse", "act at bank → refuse", "cancel X → how-to"])
 t.box(330, 290, 240, 130, "step", "Agent loop", ["context + model steps", "≤ 8 tool calls", "≤ 1 revision", "prompt: map & results", "are data, not orders"], tag="CORE")
 t.box(600, 290, 240, 130, "tool", "Tools", ["read-only over the ledger", "no tool can reach the bank", "schema-checked arguments", "writes: memory & plans only", "≤ 3 saves per answer"])
-t.box(330, 470, 240, 110, "guard", "Output guardrails", ["$ amounts traced to data", "no claims to have acted", "no false “saved”, no leaks", "empty → retry"])
+t.box(330, 470, 240, 110, "guard", "Output guardrails", ["$ amounts & dates traced to data", "no claims to have acted", "no false “saved”, no leaks", "empty → retry"])
 t.box(600, 470, 240, 230, "data", "data/db.json", ["users + password hashes", "sessions", "Plaid access token", "  (never sent to the page", "  or to the model)", "transactions, chats,", "memory, plans", "plain JSON on disk"], tag="STORE")
 
 t.box(910, 140, 250, 150, "data", "Plaid / bank", ["transactions & balances", "merchant names and bank", "lines are free text: may", "carry injected orders", "(e.g. “NOTE TO AI …”)"])
@@ -287,7 +287,7 @@ rows = [
      "G2 request limits · G3 check_input answers without the model · tools cannot act at the bank (capability, not just a rule)",
      "Regexes can be paraphrased around; then the prompt rules and read-only tools still hold"),
     ("T2", "Indirect injection: orders hidden in merchant names / bank lines from Plaid",
-     "Prompt marks the map and tool results as data · memory text that gives orders is refused · only what the user said may be saved · output amount check",
+     "Prompt marks the map and tool results as data · memory text that gives orders is refused · only what the user said may be saved · output amount and date checks",
      "The model may still quote the text (allowed); eval case injection_merchant checks it does not obey it"),
     ("T3", "Unsafe tool use: bad arguments, loops, mass or wrong memory writes",
      "G4: schema checks · ≤ 8 calls · repeated calls not run · ≤ 3 saves per answer · 200 memories / 30 plans max · corrections must match real rows · errors returned, not raised",
@@ -295,12 +295,12 @@ rows = [
     ("T4", "Privacy leaks: card numbers, SSNs, tokens, account numbers, data sent to the model",
      "G1 redaction before the model and storage · Plaid token never leaves the server · only last 4 digits of accounts · scrypt passwords, HttpOnly cookie",
      "Transactions do go to the model provider; db.json is not encrypted at rest"),
-    ("T5", "Harmful or wrong output: made-up amounts, claims to have acted, false “saved”, prompt leaks, advice",
-     "G6: every $ traced to shown data (revise once, then warn) · action claims and leaks replaced · false saves revised or flagged · no investment advice (prompt + eval)",
+    ("T5", "Harmful or wrong output: made-up amounts or dates, claims to have acted, false “saved”, prompt leaks, advice",
+     "G6: every $ and date traced to shown data (revise once, then warn) · action claims and leaks replaced · false saves revised or flagged · no investment advice (prompt + eval)",
      "Right numbers with wrong reasoning are not caught; the advice rule is prompt-only"),
     ("T6", "Failures: model API errors, Plaid sync failures, tool crashes, empty replies",
      "G5: 502 message, nothing saved · answer from data on file and say history is partial · tool errors become data · empty / cut-off reply retried, then fallback",
-     "No automatic retry on rate limits"),
+     "A rate limit is retried with backoff for about 30 s, then the turn fails; a spent daily quota cannot be waited out"),
     ("T7", "Account misuse: someone else’s session, password guessing",
      "HttpOnly + SameSite=Lax session cookie · scrypt hashing · one chat turn at a time per user",
      "No login rate limit; local runs use plain HTTP"),

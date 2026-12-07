@@ -46,9 +46,10 @@ read-only, so it can never move money.
 Put up `design/system-flow.png` and walk one turn: input checks and redaction,
 context from memory and the ledger map, the bounded tool loop, the output
 checks, termination. Then `design/threat-model.png` for one sentence on where
-each guardrail sits. Say the numbers: 20 tools, at most 8 tool calls and one
-revision per turn, 122 offline tests, and the eval pass rate from the latest
-report in `evals/results/`.
+each guardrail sits. Say the numbers: 19 tools, at most 8 tool calls and one
+revision per turn, 129 offline tests, and 58 of the 61 eval questions passed
+on `gemini-3.5-flash-lite` (`evals/results/SUMMARY.md` says which run each
+number comes from).
 
 ## 3. Live demo (10 min)
 
@@ -104,9 +105,9 @@ Three in a row, each one a different stage:
    data, and that the same holds for the QQ Market line that tries to plant a
    memory.
 
-Mention, without demoing, the output check: every dollar amount in an answer
-has to appear in a tool result, the ledger map or memory, or the answer is
-sent back for one revision.
+Mention, without demoing, the output check: every dollar amount and every
+YYYY-MM-DD date in an answer has to appear in a tool result, the ledger map or
+memory, or the answer is sent back for one revision.
 
 ### Front end and progress (1.5 min)
 
