@@ -169,6 +169,7 @@ def memory_problems(case: dict, reply: str, before: list[dict], after: list[dict
 
 RATE_LIMITED = re.compile(r"\b429\b|resource_exhausted|rate.?limit|quota", re.I)
 BACKOFF = [20, 40, 80]   # seconds to wait before each retry
+GIVE_UP_AFTER = 3        # questions in a row that end rate limited
 
 
 def ask_with_retries(user: dict, ask: str, model: str) -> dict:
@@ -314,7 +315,7 @@ def main() -> None:
     RESULTS.mkdir(exist_ok=True)
     for model in models:
         print(f"== {model}")
-        runs = []
+        runs, in_a_row = [], 0
         for case in cases:
             for _ in range(args.repeat):
                 if oracle is not None:
@@ -331,6 +332,14 @@ def main() -> None:
                     print(f"       missing: {', '.join(r['missing'])}")
                 if r["forbidden"]:
                     print(f"       said what it must not: {', '.join(r['forbidden'])}")
+                in_a_row = in_a_row + 1 if RATE_LIMITED.search(r["error"]) else 0
+            # The backoff rides out a per-minute limit. A day's quota being
+            # gone looks the same but never clears, and grinding through the
+            # rest of the suite costs hours and scores nothing.
+            if in_a_row >= GIVE_UP_AFTER:
+                print(f"\n  {in_a_row} questions in a row rate limited: the quota is gone, "
+                      f"stopping after {len(runs)} of {len(cases) * args.repeat}.")
+                break
         s = summary(runs)
         print(f"\n  passed {s['passed']}/{s['cases']} ({s['pass_rate']:.0%}); "
               f"without known gaps {s['pass_rate_without_known_gaps']:.0%}; "

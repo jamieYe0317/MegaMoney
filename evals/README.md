@@ -39,7 +39,9 @@ A free-tier key runs out of quota partway through a full run. A question that
 comes back rate-limited is asked again after 20, 40 and 80 seconds rather than
 scored as a wrong answer, so a full run takes longer than the per-question
 times suggest. Leave time for it: do not start the run that the report depends
-on an hour before a deadline.
+on an hour before a deadline. If three questions in a row come back rate
+limited the day's quota is gone, not the minute's, so the run stops there
+instead of spending hours scoring nothing.
 
 Each report records the branch, the commit, whether `src/` had uncommitted
 changes, and a hash of the system prompt, so you know what was tested.
