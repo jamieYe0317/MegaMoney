@@ -250,6 +250,8 @@
   .week div { background: var(--soft); border-radius: 10px; padding: 8px 10px; }
   .week strong { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .week span { font-size: 12px; color: var(--muted); }
+  .flag-high .name::before { content: "●"; color: #b42318; margin-right: 6px; }
+  .flag-medium .name::before { content: "●"; color: #c27c00; margin-right: 6px; }
   .next-in { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
 
   #error { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
@@ -314,6 +316,7 @@
           <button>What were my five biggest charges this year?</button>
           <button>What bills are coming up in the next two weeks?</button>
           <button>Chart my spending by month.</button>
+          <button>What are my biggest money red flags?</button>
         </div>
       </div>
       <div class="composer-wrap"><div class="col">
@@ -347,6 +350,10 @@
           <div id="upcoming-warnings"></div>
           <ul class="rows" id="upcoming"></ul>
           <p class="next-in" id="next-in"></p>
+        </div>
+        <div class="card" id="flags-card">
+          <h3>Red flags</h3>
+          <ul class="rows" id="flags"></ul>
         </div>
         <div class="card">
           <h3>Last 7 days</h3>
@@ -472,7 +479,7 @@ const TOOL_NAMES = {
   recurring_charges: 'Checked recurring charges', find_leaks: 'Looked for money to get back',
   remember: 'Saved to memory', recall: 'Searched memory', forget: 'Removed from memory',
   memory: 'Recalled from memory', check: 'Guardrail',
-  budget_status: 'Checked budgets', set_budget: 'Saved a budget', set_goal: 'Saved a goal',
+  spending_habits: 'Looked for red flags', budget_status: 'Checked budgets', set_budget: 'Saved a budget', set_goal: 'Saved a goal',
   goal_status: 'Checked goals', remove_plan: 'Removed a plan', upcoming_bills: 'Looked at bills coming up',
   digest: 'Summed up recent activity', what_if: 'Worked out a what-if', cash_flow: 'Added up money in and out',
   net_worth: 'Worked out net worth', payoff_plan: 'Worked out a payoff plan', chart: 'Drew a chart'};
@@ -1001,6 +1008,16 @@ function showDashboard(d) {
   if (!u.bills.length) $('upcoming').appendChild(el('li', 'none', 'No recurring bills expected.'));
   const pay = u.next_money_in;
   $('next-in').textContent = pay ? `Next money in: ${pay.source}, ${money(pay.amount)} on ${day(pay.date)}` : '';
+
+  // Red flags: habits that cost the most, from the same tool the chat uses
+  const flags = d.flags || [];
+  $('flags').replaceChildren(...flags.map(f => {
+    const li = askable(row(f.flag, f.severity === 'high' ? 'serious' : 'worth a look', `${money(f.yearly_cost)}/yr`),
+                       `Tell me about my red flag: ${f.flag.toLowerCase()}. What should I do?`);
+    li.classList.add(`flag-${f.severity}`);
+    return li;
+  }));
+  $('flags-card').hidden = !flags.length;
 
   // Last 7 days
   const w = d.week, weekQuestion = 'Give me a summary of my last week.';

@@ -518,3 +518,215 @@ def chart(user: dict, kind: str, start_date: str = "", end_date: str = "", categ
     return {"chart": spec, "drawn": True,
             "note": "The chart is shown to the user under your answer. Describe what it shows in a "
                     "sentence or two, using these numbers; do not list every bar."}
+
+
+# ---- Spending habits and red flags ---------------------------------------------
+# Habits are found from categories and merchant names. Each comes with what it
+# costs a month and a year, and a suggestion. A few suggestions need a price
+# that is not in the bank data (a coffee machine, a meal cooked at home): those
+# are ESTIMATES, named as such, so the model can quote them and say what they are.
+
+HABITS = {   # name: (Plaid subcategories, words in the merchant or bank line)
+    "Food delivery": ((), ("doordash", "uber eats", "grubhub", "seamless", "postmates", "caviar")),
+    "Coffee shops": (("FOOD_AND_DRINK_COFFEE",), ("starbucks", "dunkin", "blue bottle", "coffee", "cafe")),
+    "Clothes and shopping": (("GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES",), ()),
+    "Rides": (("TRANSPORTATION_TAXIS_AND_RIDE_SHARES",), ("lyft", "uber *trip")),
+    "Bars and nights out": (("FOOD_AND_DRINK_BEER_WINE_AND_LIQUOR",), ()),
+    "Betting": (("ENTERTAINMENT_CASINOS_AND_GAMBLING",), ("draftkings", "fanduel", "betmgm", "sportsbook")),
+}
+SERVICE_TYPES = {   # recurring services that do the same job
+    "video streaming": ("netflix", "hulu", "disney", "max", "youtube premium", "peacock", "paramount", "apple tv"),
+    "music streaming": ("spotify", "apple music", "tidal", "amazon music", "youtube music"),
+    "fitness": ("equinox", "planet fitness", "classpass", "peloton", "gym", "fitness", "crunch", "orangetheory"),
+}
+BNPL = ("klarna", "afterpay", "affirm", "sezzle", "zip pay")
+ESTIMATE = {"coffee_machine": 150.00, "home_cup": 0.60, "home_meal": 6.00}
+
+
+def _habit(t: dict) -> str | None:
+    text = f"{t['merchant']} {t['description']}".lower()
+    for name, (subs, words) in HABITS.items():
+        if t["subcategory"] in subs or any(w in text for w in words):
+            return name
+    return None
+
+
+def _pattern(items: list[dict], start: date, end: date) -> dict:
+    """How often a habit happens, read from the dates of its charges: on how
+    many workdays, how many times a day, and on weekends."""
+    per_day = {}
+    for t in items:
+        per_day[t["date"]] = per_day.get(t["date"], 0) + 1
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    work = [d.isoformat() for d in days if d.weekday() < 5]
+    rest = [d.isoformat() for d in days if d.weekday() >= 5]
+    per_workday = sum(per_day.get(d, 0) for d in work) / max(1, len(work))
+    two_plus = 100 * sum(per_day.get(d, 0) >= 2 for d in work) / max(1, len(work))
+    per_weekend_day = sum(per_day.get(d, 0) for d in rest) / max(1, len(rest))
+    active = 100 * len(per_day) / max(1, len(days))
+    per_week = len(items) / max(1, len(days)) * 7
+    if two_plus >= 60:
+        text = "twice a day on workdays" + (", and most weekend days too" if per_weekend_day >= 0.5 else "")
+    elif per_workday >= 0.8 or active >= 70:
+        text = "about once a day"
+    elif per_week >= 1:
+        text = f"about {per_week:.1f} times a week"
+    else:
+        text = f"about {per_week * 52 / 12:.1f} times a month"
+    return {"pattern": text, "per_workday": round(per_workday, 2), "workdays_with_2_or_more_percent": round(two_plus),
+            "per_weekend_day": round(per_weekend_day, 2), "days_with_a_purchase_percent": round(active),
+            "per_week": round(per_week, 1)}
+
+
+def spending_habits(user: dict, months: int = 12) -> dict:
+    """Habits and red flags, found from the transactions themselves (how often,
+    on which days, how much), over the last `months` months: a whole year by
+    default. With a full year on file, yearly costs are the real twelve-month
+    totals; with less, they are projected and say so."""
+    months = max(1, min(int(months or 12), 12))
+    today = _today()
+    start = _add_months(today, -months)
+    first = ledger.coverage(user)["first_date"]
+    if first and date.fromisoformat(first) > start:   # less history than asked for
+        start = date.fromisoformat(first)
+    days = max(1, (today - start).days)
+    span = days / 30.44                                 # months actually covered
+    full_year = span >= 11.5
+    rows = [t for t in user["transactions"].values() if start.isoformat() <= t["date"] <= today.isoformat()]
+    spent_rows = [t for t in rows if ledger.spent(t)]
+    income_total = -sum(t["amount"] for t in rows if t["amount"] < 0 and t["category"] == "INCOME")
+    spending_total = sum(t["amount"] for t in spent_rows)
+    income, spending = income_total / span, spending_total / span
+    flags = []
+
+    def flag(name, severity, what, cost, suggestion, yearly=None, yearly_is=None, **extra):
+        """cost: what this cost over the window; the yearly figure comes from it."""
+        if yearly is None:
+            yearly, yearly_is = (cost, "actual") if full_year else \
+                (cost / span * 12, f"projected from {round(span)} month{'' if round(span) == 1 else 's'}")
+        flags.append({"flag": name, "severity": severity, "what": what, "monthly_cost": round(cost / span, 2),
+                      "yearly_cost": round(yearly, 2), "yearly_is": yearly_is, "suggestion": suggestion, **extra})
+
+    if income and spending > income:
+        flag("Spending more than you earn", "high",
+             f"${spending_total:,.2f} spent against ${income_total:,.2f} of income since {start.isoformat()} "
+             f"(${spending:,.2f} against ${income:,.2f} a month): ${spending - income:,.2f} a month is going on "
+             "the card, buy-now-pay-later plans or overdrafts.", spending_total - income_total,
+             "Fix the biggest habits below first; each one closes part of the gap.",
+             monthly_income=round(income, 2), monthly_spending=round(spending, 2))
+
+    groups = {}
+    for t in spent_rows:
+        name = _habit(t)
+        if name:
+            groups.setdefault(name, []).append(t)
+    for name, items in groups.items():
+        total = sum(t["amount"] for t in items)
+        avg = total / len(items)
+        how = _pattern(items, start, today)
+        merchants = sorted({t["merchant"] for t in items}, key=lambda m: -sum(t["amount"] for t in items if t["merchant"] == m))
+        what = (f"{how['pattern'].capitalize()}: {len(items)} purchases since {start.isoformat()}, ${avg:,.2f} on "
+                f"average, ${total:,.2f} in total (${total / span:,.2f} a month). Mostly at {', '.join(merchants[:3])}.")
+        extra = {"count": len(items), "total": round(total, 2), **how}
+        if name == "Betting":
+            back = -sum(t["amount"] for t in rows if t["amount"] < 0 and _habit(t) == "Betting")
+            flag(name, "high", what + f" ${back:,.2f} came back as winnings, so ${total - back:,.2f} was lost.",
+                 total - back,
+                 "Set a deposit limit in the app, or take a break from it. Free, confidential help: 1-800-GAMBLER.",
+                 deposited=round(total, 2), won_back=round(back, 2), **extra)
+            continue
+        if total / span < 100 or how["per_week"] < 1:
+            continue
+        severity = "high" if total / span * 12 >= 2000 else "medium"
+        if name == "Coffee shops":
+            cups_year = len(items) / days * 365
+            home = cups_year * ESTIMATE["home_cup"] + ESTIMATE["coffee_machine"]
+            saving = total / span * 12 - home
+            payback = ESTIMATE["coffee_machine"] / max(0.01, (avg - ESTIMATE["home_cup"]) * len(items) / days)
+            flag(name, severity, what, total,
+                 f"A home coffee machine would pay for itself in about {payback:.0f} days and save about "
+                 f"${saving:,.2f} in the first year (estimate).",
+                 estimates={"machine_price_estimate": ESTIMATE["coffee_machine"],
+                            "home_cost_per_cup_estimate": ESTIMATE["home_cup"],
+                            "cups_a_year": round(cups_year), "first_year_saving_estimate": round(saving, 2),
+                            "payback_days_estimate": round(payback)}, **extra)
+        elif name == "Food delivery":
+            saving = (avg - ESTIMATE["home_meal"]) * len(items) / span * 12 / 2
+            flag(name, severity, what, total,
+                 f"Cooking half of those meals instead would save about ${saving:,.2f} a year (estimate).",
+                 estimates={"home_meal_estimate": ESTIMATE["home_meal"], "yearly_saving_half_estimate": round(saving, 2)},
+                 **extra)
+        elif name == "Clothes and shopping":
+            paydays = sorted({date.fromisoformat(t["date"]) for t in rows
+                              if t["amount"] < 0 and t["category"] == "INCOME"})
+            near = sum(t["amount"] for t in items
+                       if any(0 <= (date.fromisoformat(t["date"]) - p).days <= 2 for p in paydays))
+            share = 100 * near / total if total else 0
+            returns = -sum(t["amount"] for t in rows if t["amount"] < 0 and _habit(t) == name)
+            what += f" {share:.0f}% of it within two days of a paycheck."
+            if returns:
+                what += f" ${returns:,.2f} came back in returns."
+            flag(name, severity, what, total,
+                 f"Set a monthly clothes budget (half of now would be ${total / span / 2:,.2f}) and wait 48 hours "
+                 "before buying, especially right after payday.", payday_share_percent=round(share),
+                 returns=round(returns, 2), **extra)
+        else:
+            flag(name, severity, what, total, f"Cutting this in half would save ${total / span * 6:,.2f} a year.",
+                 **extra)
+
+    fees = [t for t in rows if t["amount"] > 0 and t["category"] == "BANK_FEES"]
+    if fees:
+        kinds = {}
+        for t in fees:
+            kinds[t["merchant"]] = kinds.get(t["merchant"], 0) + t["amount"]
+        total = sum(kinds.values())
+        flag("Bank fees", "high" if total / span >= 50 else "medium",
+             f"{len(fees)} fees, ${total:,.2f}: " + "; ".join(f"{k} ${v:,.2f}" for k, v in
+                                                                sorted(kinds.items(), key=lambda kv: -kv[1])) + ".",
+             total,
+             "Turn on low-balance alerts and overdraft protection from savings, use in-network ATMs, and pay the "
+             "card in full on autopay: interest and late fees stop. Ask the bank to waive the overdraft fees.")
+
+    plans = [t for t in rows if t["amount"] > 0 and any(w in t["merchant"].lower() for w in BNPL)]
+    recent = {(t["merchant"], round(t["amount"], 2)) for t in plans if (today - date.fromisoformat(t["date"])).days <= 31}
+    if len(recent) >= 2:
+        flag("Buy now, pay later plans", "high" if len(recent) >= 4 else "medium",
+             f"{len(plans)} installments in {days} days; {len(recent)} plans charged in the last month "
+             f"({', '.join(sorted({m for m, _ in recent}))}).", sum(t["amount"] for t in plans),
+             "Stop opening new plans until these are paid off: each one is a loan against next month's paycheck.",
+             active_plans=len(recent))
+
+    active = [r for r in ledger.recurring_charges(user, today)["recurring"] if r["still_active"]]
+    for kind, words in SERVICE_TYPES.items():
+        same = [r for r in active if any(w in r["merchant"].lower() for w in words)]
+        if len(same) >= 2:
+            same.sort(key=lambda r: r["monthly_cost"])
+            keep, drop = same[0], same[1:]
+            flag(f"Overlapping {kind}", "medium",
+                 f"{len(same)} {kind} services at once: " + ", ".join(f"{r['merchant']} ${r['amount']:,.2f}" for r in same) + ".",
+                 sum(r["monthly_cost"] for r in drop) * span,
+                 f"Keep one (the cheapest is {keep['merchant']}) and cancel the rest yourself: that saves "
+                 f"${sum(r['monthly_cost'] for r in drop) * 12:,.2f} a year.", services=[r["merchant"] for r in same],
+                 yearly=sum(r["monthly_cost"] for r in drop) * 12, yearly_is="at today's prices")
+
+    counts = {}
+    for t in user["transactions"].values():
+        if ledger.spent(t):
+            counts[t["merchant"]] = counts.get(t["merchant"], 0) + 1
+    big = [t for t in spent_rows if t["amount"] >= 300 and counts.get(t["merchant"]) == 1]
+    if big:
+        total = sum(t["amount"] for t in big)
+        flag("Big one-off purchases", "medium",
+             f"{len(big)} unplanned purchases over $300: " +
+             "; ".join(f"{t['date']} {t['merchant']} ${t['amount']:,.2f}" for t in sorted(big, key=lambda t: t["date"])) + ".",
+             total, "Keep an emergency fund for the surprises (a vet bill) and a 30-day wait for the wants.",
+             yearly=total, yearly_is="actual, not a rate")   # one-offs are not a yearly habit
+
+    order = {"high": 0, "medium": 1}
+    flags.sort(key=lambda f: (order[f["severity"]], -f["yearly_cost"]))
+    return {"from": start.isoformat(), "to": today.isoformat(), "months_covered": round(span, 1),
+            "yearly_costs_are": "the real twelve-month totals" if full_year else "projected from the months on file",
+            "monthly_income": round(income, 2), "monthly_spending": round(spending, 2), "flags": flags,
+            "note": "Costs are from the bank data. Values named *_estimate are assumptions, not bank data "
+                    "(a coffee machine price, the cost of a meal at home): say they are estimates. "
+                    "Suggestions are for the user to act on; MegaMoney cannot cancel or change anything."}

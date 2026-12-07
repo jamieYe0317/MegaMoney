@@ -403,6 +403,8 @@ def plan_panel(user: dict) -> dict:
                  "new": len({t["merchant"] for t in week["new_merchants"]}),
                  "duplicates": len(week["possible_duplicate_charges"]), "fees": len(week["bank_fees"]),
                  "price_rises": len(week["price_increases"]), "budgets": len(week["budgets_to_watch"])},
+        "flags": [{k: f[k] for k in ("flag", "severity", "yearly_cost", "monthly_cost")}
+                  for f in planning.spending_habits(user)["flags"][:6]],
         "categories": planning.chart(user, "spending_by_category",
                                      (planning._today() - timedelta(days=29)).isoformat()).get("chart"),
         "cash_flow": planning.chart(user, "cash_flow", planning._add_months(
