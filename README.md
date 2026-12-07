@@ -113,4 +113,14 @@ harness scripts those replies with a fake model and checks what the agent does.
 | `src/guardrails.py` | The checks on input, tool calls and output |
 | `src/plaid.py`, `src/llm/` | The two outside services: the bank and the model |
 | `static/index.html` | The whole front end |
-| `design/` | The design document's diagrams and the demo script |
+| `design/` | The design document, its diagrams and the demo script |
+
+The design document is `design/design-doc.tex`, with `design/design-doc.pdf` committed
+beside it. It needs a XeTeX engine, since it uses `fontspec`:
+
+```bash
+tectonic -X compile design/design-doc.tex --outdir design
+```
+
+`design/make_diagrams.py` redraws both diagrams from the standard library alone, so
+they can be regenerated when the code changes.
