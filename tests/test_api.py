@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import server
-from eval.fixture import make_user
+from tests.fixture import make_user
 from src import agent, plaid, store
 
 MODEL = {"id": "fake:scripted", "name": "scripted", "provider": "Fake"}

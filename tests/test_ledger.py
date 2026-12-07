@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from eval.fixture import FACTS, INJECTION_LINE, make_user
+from tests.fixture import FACTS, INJECTION_LINE, make_user
 from src import ledger
 
 

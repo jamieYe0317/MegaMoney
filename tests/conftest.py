@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 # Point the database at a throwaway folder before src.store is imported.
 os.environ["MEGAMONEY_DATA"] = tempfile.mkdtemp(prefix="megamoney-test-")
 
-from eval.fixture import make_user  # noqa: E402
+from tests.fixture import make_user  # noqa: E402
 
 
 @pytest.fixture

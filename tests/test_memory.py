@@ -3,7 +3,7 @@ reads, notes are retrieved by the question's words, and bad saves are refused.""
 
 import copy
 
-from eval.fixture import FACTS
+from tests.fixture import FACTS
 from src import ledger, memory
 
 

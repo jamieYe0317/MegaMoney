@@ -113,7 +113,7 @@ def test_system_prompt_marks_ledger_as_data_and_states_dates(user, fake):
 
 
 def test_partial_history_is_disclosed_in_prompt(today, fake):
-    from eval.fixture import make_user
+    from tests.fixture import make_user
     _, chat = fake(make_user(today, "partial"), ["ok"])
     assert agent.PARTIAL.strip() in chat.system
 

@@ -70,7 +70,7 @@ pip install -r requirements-dev.txt
 the agent loop driven by a scripted fake model (tool checks, the amount and date checks
 and their retry, the tool-call limit, termination), and the API (streaming, the panel,
 memory and history endpoints, failure handling). They run against a made-up customer
-with a year of history, `eval/fixture.py`: planted subscriptions (one with a price
+with a year of history, `tests/fixture.py`: planted subscriptions (one with a price
 rise, one cancelled, one yearly, one with a varying amount), bank fees, a doubled
 charge, rent by Zelle, Zelle with friends, transfers between accounts, a tuition
 payment the bank mislabels as a gas bill, and bank lines carrying prompt injections.
