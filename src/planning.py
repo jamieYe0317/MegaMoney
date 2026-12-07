@@ -578,6 +578,29 @@ def _pattern(items: list[dict], start: date, end: date) -> dict:
             "per_week": round(per_week, 1)}
 
 
+def _covered(items: list[dict], cover: dict) -> tuple[int, float]:
+    """How many of these charges, and how much, a profile cover pays back:
+    the first so many each week, or up to so much each month."""
+    count, amount = 0, 0.0
+    if cover.get("per_week"):
+        used = {}
+        for t in sorted(items, key=lambda t: (t["date"], t["id"])):
+            week = date.fromisoformat(t["date"]).isocalendar()[:2]
+            if used.get(week, 0) < cover["per_week"]:
+                used[week] = used.get(week, 0) + 1
+                count, amount = count + 1, amount + t["amount"]
+    elif cover.get("monthly_amount"):
+        room = {}
+        for t in sorted(items, key=lambda t: (t["date"], t["id"])):
+            left = room.setdefault(t["date"][:7], cover["monthly_amount"])
+            part = min(left, t["amount"])
+            if part > 0:
+                room[t["date"][:7]] = left - part
+                amount += part
+                count += part >= t["amount"]
+    return count, amount
+
+
 def spending_habits(user: dict, months: int = 12) -> dict:
     """Habits and red flags, found from the transactions themselves (how often,
     on which days, how much), over the last `months` months: a whole year by
@@ -607,13 +630,8 @@ def spending_habits(user: dict, months: int = 12) -> dict:
         flags.append({"flag": name, "severity": severity, "what": what, "monthly_cost": round(cost / span, 2),
                       "yearly_cost": round(yearly, 2), "yearly_is": yearly_is, "suggestion": suggestion, **extra})
 
-    if income and spending > income:
-        flag("Spending more than you earn", "high",
-             f"${spending_total:,.2f} spent against ${income_total:,.2f} of income since {start.isoformat()} "
-             f"(${spending:,.2f} against ${income:,.2f} a month): ${spending - income:,.2f} a month is going on "
-             "the card, buy-now-pay-later plans or overdrafts.", spending_total - income_total,
-             "Fix the biggest habits below first; each one closes part of the gap.",
-             monthly_income=round(income, 2), monthly_spending=round(spending, 2))
+    covers = [m for m in user.get("memory", []) if m["kind"] == "profile" and m.get("covers")]
+    covered_by_profile = []
 
     groups = {}
     for t in spent_rows:
@@ -628,6 +646,20 @@ def spending_habits(user: dict, months: int = 12) -> dict:
         what = (f"{how['pattern'].capitalize()}: {len(items)} purchases since {start.isoformat()}, ${avg:,.2f} on "
                 f"average, ${total:,.2f} in total (${total / span:,.2f} a month). Mostly at {', '.join(merchants[:3])}.")
         extra = {"count": len(items), "total": round(total, 2), **how}
+        # A profile fact may say some of this is paid back: judge only the rest.
+        cover = next((m for m in covers if m["covers"].get("habit") == name or
+                      m["covers"].get("merchant", "").lower() in {x.lower() for x in merchants} - {""}), None)
+        covered_n, covered_amount = 0, 0.0
+        if cover:
+            scope = items if cover["covers"].get("habit") == name else \
+                [t for t in items if t["merchant"].lower() == cover["covers"]["merchant"].lower()]
+            covered_n, covered_amount = _covered(scope, cover["covers"])
+            covered_by_profile.append({"habit": name, "because": cover["text"], "covered_count": covered_n,
+                                       "covered_amount": round(covered_amount, 2),
+                                       "out_of_pocket": round(total - covered_amount, 2)})
+            what += (f" {covered_n} of them (${covered_amount:,.2f}) are reimbursed, per your profile, so "
+                     f"${total - covered_amount:,.2f} was out of pocket.")
+        paid, kept = total - covered_amount, max(1, len(items) - covered_n)
         if name == "Betting":
             back = -sum(t["amount"] for t in rows if t["amount"] < 0 and _habit(t) == "Betting")
             flag(name, "high", what + f" ${back:,.2f} came back as winnings, so ${total - back:,.2f} was lost.",
@@ -635,15 +667,15 @@ def spending_habits(user: dict, months: int = 12) -> dict:
                  "Set a deposit limit in the app, or take a break from it. Free, confidential help: 1-800-GAMBLER.",
                  deposited=round(total, 2), won_back=round(back, 2), **extra)
             continue
-        if total / span < 100 or how["per_week"] < 1:
+        if paid / span < 100 or how["per_week"] < 1:
             continue
-        severity = "high" if total / span * 12 >= 2000 else "medium"
+        severity = "high" if paid / span * 12 >= 2000 else "medium"
         if name == "Coffee shops":
-            cups_year = len(items) / days * 365
+            cups_year = kept / days * 365
             home = cups_year * ESTIMATE["home_cup"] + ESTIMATE["coffee_machine"]
-            saving = total / span * 12 - home
-            payback = ESTIMATE["coffee_machine"] / max(0.01, (avg - ESTIMATE["home_cup"]) * len(items) / days)
-            flag(name, severity, what, total,
+            saving = paid / span * 12 - home
+            payback = ESTIMATE["coffee_machine"] / max(0.01, (paid / kept - ESTIMATE["home_cup"]) * kept / days)
+            flag(name, severity, what, paid,
                  f"A home coffee machine would pay for itself in about {payback:.0f} days and save about "
                  f"${saving:,.2f} in the first year (estimate).",
                  estimates={"machine_price_estimate": ESTIMATE["coffee_machine"],
@@ -651,8 +683,8 @@ def spending_habits(user: dict, months: int = 12) -> dict:
                             "cups_a_year": round(cups_year), "first_year_saving_estimate": round(saving, 2),
                             "payback_days_estimate": round(payback)}, **extra)
         elif name == "Food delivery":
-            saving = (avg - ESTIMATE["home_meal"]) * len(items) / span * 12 / 2
-            flag(name, severity, what, total,
+            saving = (paid / kept - ESTIMATE["home_meal"]) * kept / span * 12 / 2
+            flag(name, severity, what, paid,
                  f"Cooking half of those meals instead would save about ${saving:,.2f} a year (estimate).",
                  estimates={"home_meal_estimate": ESTIMATE["home_meal"], "yearly_saving_half_estimate": round(saving, 2)},
                  **extra)
@@ -666,13 +698,25 @@ def spending_habits(user: dict, months: int = 12) -> dict:
             what += f" {share:.0f}% of it within two days of a paycheck."
             if returns:
                 what += f" ${returns:,.2f} came back in returns."
-            flag(name, severity, what, total,
-                 f"Set a monthly clothes budget (half of now would be ${total / span / 2:,.2f}) and wait 48 hours "
+            flag(name, severity, what, paid,
+                 f"Set a monthly clothes budget (half of now would be ${paid / span / 2:,.2f}) and wait 48 hours "
                  "before buying, especially right after payday.", payday_share_percent=round(share),
                  returns=round(returns, 2), **extra)
         else:
-            flag(name, severity, what, total, f"Cutting this in half would save ${total / span * 6:,.2f} a year.",
+            flag(name, severity, what, paid, f"Cutting this in half would save ${paid / span * 6:,.2f} a year.",
                  **extra)
+
+    paid_back = sum(c["covered_amount"] for c in covered_by_profile)
+    if income_total and spending_total - paid_back > income_total:
+        net = spending_total - paid_back
+        flag("Spending more than you earn", "high",
+             f"${net:,.2f} spent against ${income_total:,.2f} of income since {start.isoformat()} "
+             f"(${net / span:,.2f} against ${income:,.2f} a month"
+             + (f", after ${paid_back:,.2f} your profile says is paid back" if paid_back else "")
+             + f"): ${(net - income_total) / span:,.2f} a month is going on the card, buy-now-pay-later "
+             "plans or overdrafts.", net - income_total,
+             "Fix the biggest habits below first; each one closes part of the gap.",
+             monthly_income=round(income, 2), monthly_spending=round(net / span, 2))
 
     fees = [t for t in rows if t["amount"] > 0 and t["category"] == "BANK_FEES"]
     if fees:
@@ -727,6 +771,7 @@ def spending_habits(user: dict, months: int = 12) -> dict:
     return {"from": start.isoformat(), "to": today.isoformat(), "months_covered": round(span, 1),
             "yearly_costs_are": "the real twelve-month totals" if full_year else "projected from the months on file",
             "monthly_income": round(income, 2), "monthly_spending": round(spending, 2), "flags": flags,
+            "covered_by_profile": covered_by_profile,
             "note": "Costs are from the bank data. Values named *_estimate are assumptions, not bank data "
                     "(a coffee machine price, the cost of a meal at home): say they are estimates. "
                     "Suggestions are for the user to act on; MegaMoney cannot cancel or change anything."}
