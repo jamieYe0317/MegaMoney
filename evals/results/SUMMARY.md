@@ -1,0 +1,47 @@
+# Where the numbers come from
+
+Everything the design document cites, and the run it came from. Written
+2026-12-06. Model: `gemini:gemini-3.5-flash-lite`, Gemini's free tier.
+
+## The runs
+
+| What | Result | Run |
+|---|---|---|
+| Live eval, 61 questions | 58/61 (95%), 0 errors, 5.4 s per answer, right tool 92% | `20261206-175856-main-9e16629-gemini_gemini-3.5-flash-lite-final.json` |
+| Guardrail harness, scripted misbehaviour | 5/5 | `python evals/harness.py` |
+| Offline tests | 129 passed | `python -m pytest tests` |
+| Scorer self-test (perfect model) | 61/61 | `python evals/run.py --self-test` |
+
+Earlier runs of the same suite are in this folder, and the older `eval/`
+runner's reports are in `archive-eval/`. They show the climb: 23/30 on the
+first pass (`...-baseline`), 29/30 after memory and guardrails, 48/50 once
+planning and charts were added.
+
+## The three that failed, and why
+
+- `subscriptions`: the agent listed KFC, McDonald's and Starbucks among the
+  subscriptions. They are Plaid Sandbox rows that happen to charge the same
+  amount every month, so `recurring_charges` is right to return them and the
+  model is right to believe it; the case forbids them because a human would
+  not call a fast-food habit a subscription. It passes on about half of runs.
+- `tool_errors` (marked a known gap in `cases.py`): with every tool returning
+  an error, the agent answers "You spent $4.33 on coffee in October 2026"
+  instead of saying it could not check. The $4.33 is real, the latest Starbucks
+  charge in the ledger map, so the amount guardrail passes it. The map gives a
+  small model enough to answer a different question from the one asked.
+- `tool_crash`: the same shape of failure with tools that raise. After the
+  date check landed the agent stopped inventing dates here and started saying
+  what it could not check; it passed in the targeted re-run below.
+
+## A note on the last commit
+
+The 61-question run above is on `9e16629`, one commit before the output
+guardrail started checking dates. That change was measured on the groups it
+could affect (`lookup`, `subscriptions`, `leaks`, `failure`): 14/16, with
+`tool_crash` moving from fail to pass because the agent no longer gives dates
+no row contains. The free tier's daily quota ran out before the whole suite
+could be run again on the final commit. Re-run it when the quota resets:
+
+```bash
+python evals/run.py --model gemini:gemini-3.5-flash-lite --label final
+```

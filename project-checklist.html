@@ -55,8 +55,8 @@
 <div class="wrap">
   <header>
     <h1>MegaMoney · final project checklist</h1>
-    <p>Every requirement on <a href="https://designing-agents.github.io/project.html">the course project page</a>, checked against the repo
-      (branch <code>features</code>, PR #1) on Dec 5, 2026. Tick boxes as you finish things; ticks are saved in this browser.</p>
+    <p>Every requirement on <a href="https://designing-agents.github.io/project.html">the course project page</a>, checked against
+      <code>main</code> on Dec 6, 2026, after PR #1 and PR #2 merged. Tick boxes as you finish things; ticks are saved in this browser.</p>
   </header>
 
   <div class="dates" id="dates"></div>
@@ -106,17 +106,16 @@ const SECTIONS = [
      note: 'Chat with live lookup steps, Overview (bills, last 7 days, budgets, goals, charts), Activity log, Memory tab, suggestion chips.',
      left: 'Try it on someone who has never seen it before the demo.'},
     {id: 'c-guard', what: 'Guardrails and exception handling at every stage (input, tool calls, output)', status: 'done',
-     note: 'Input: card/SSN redaction, injection and act-at-bank refusals. Tools: argument schema checks, save limits. Output: every dollar amount traced to data, false "saved" claims, empty/cut-off replies, prompt leaks.'},
+     note: 'Input: card/SSN redaction, injection and act-at-bank refusals. Tools: argument schema checks, save limits. Output: every dollar amount and every YYYY-MM-DD date traced to data, false "saved" claims, empty/cut-off replies, prompt leaks.'},
     {id: 'c-eval', what: 'Evaluation framework: intended tasks + edge, failure and adversarial cases', status: 'done',
-     note: '<code>evals/</code> (50 questions, 48/50 then fixes), <code>evals/harness.py</code> (5/5), Sky’s <code>eval/</code> (34 cases) and <code>tests/</code> (122 passing).',
-     left: 'Two eval folders (<code>eval/</code> and <code>evals/</code>): merge or explain both in the README and design doc.'},
+     note: 'One live suite: <code>evals/</code> (61 questions, including the broken-tool, empty-bank and injection cases ported from the old <code>eval/</code> runner), ' +
+           '<code>evals/harness.py</code> (5/5) and <code>tests/</code> (129 passing). <code>eval/fixture.py</code> is now only the test customer.'},
   ]},
   {title: 'Part 2 · Deliverables', pts: 'Due Mon Dec 14, 11:59 PM ET, on Gradescope', sub: 'Code zip + README, and a design document PDF.', items: [
     {group: 'Code'},
-    {id: 'd-merge', what: 'PR #1 reviewed and merged into main', status: 'todo', note: 'Open, merges cleanly; it also brings in Sky’s eval branch.', suggestion: true},
-    {id: 'd-readme', what: 'README.md explains how to run the agent', status: 'partial',
-     note: 'Has Docker setup, keys, Sandbox login, tests and Sky’s eval.',
-     left: 'Add: running without Docker, the new planning features and charts, <code>evals/</code> and <code>evals/harness.py</code>, which model to pick.'},
+    {id: 'd-merge', what: 'PR #1 reviewed and merged into main', status: 'done', note: 'Merged, with PR #2 (the diagrams) on top of it.', suggestion: true},
+    {id: 'd-readme', what: 'README.md explains how to run the agent', status: 'done',
+     note: 'Docker and plain <code>uvicorn</code>, keys, Sandbox login, which model to pick and why, the tests, <code>evals/</code>, the harness, and a map of the code.'},
     {id: 'd-zip', what: 'Zip of the code uploaded to Gradescope', status: 'todo',
      left: 'Zip from a clean checkout of main; leave out <code>.env</code> and <code>data/</code> (keys and logins).'},
     {group: 'Design document (PDF)'},
@@ -130,12 +129,14 @@ const SECTIONS = [
     {id: 'dd-front', what: 'Component: front end (what, why, alternatives / limits)', status: 'todo'},
     {id: 'dd-guard', what: 'Component: guardrails (what, why, alternatives / limits)', status: 'todo'},
     {id: 'dd-eval', what: 'Component: evaluation (what, why, alternatives / limits)', status: 'todo'},
-    {id: 'dd-flowgraph', what: 'Diagram 1: system flow graph', status: 'todo',
-     note: 'Must show user inputs, decision points, memory reads/writes, tool calls, guardrail checks, branches, termination.'},
-    {id: 'dd-threat', what: 'Diagram 2: threat model', status: 'todo',
-     note: 'Risks (unsafe input, prompt injection, unsafe tool use, privacy leaks, harmful output) and where each guardrail applies.'},
+    {id: 'dd-flowgraph', what: 'Diagram 1: system flow graph', status: 'partial',
+     note: 'Drawn: <code>design/system-flow.svg</code> and <code>.png</code>, from <code>design/make_diagrams.py</code>. Shows inputs, decisions, memory, tool calls, guardrails and all 7 ways a turn ends.',
+     left: 'Place it in the PDF with its caption.'},
+    {id: 'dd-threat', what: 'Diagram 2: threat model', status: 'partial',
+     note: 'Drawn: <code>design/threat-model.svg</code> and <code>.png</code>. Three trust boundaries, seven threats, the guardrail on each and the risk that remains.',
+     left: 'Place it in the PDF with its caption.'},
     {id: 'dd-method', what: 'Evaluation methodology: tasks, success criteria, failure and adversarial cases', status: 'todo',
-     note: 'Results already exist in <code>evals/results/</code> and <code>eval/results/</code>.'},
+     note: 'Results are in <code>evals/results/</code> (and the older runner’s in <code>evals/results/archive-eval/</code>).'},
     {id: 'dd-t1', what: 'Transcript 1: a successful case', status: 'todo'},
     {id: 'dd-t2', what: 'Transcript 2: a difficult or ambiguous case', status: 'todo'},
     {id: 'dd-t3', what: 'Transcript 3: a failure-handling or safety case', status: 'todo'},
@@ -156,9 +157,12 @@ const SECTIONS = [
     {id: 'm-output', what: 'What the final output looks like', status: 'todo'},
     {id: 'm-real', what: 'Make clear the architecture is real and works as designed', status: 'todo'},
     {group: 'Suggestions (not on the page)'},
-    {id: 'm-script', what: 'Write a demo script and rehearse it to time', status: 'todo', suggestion: true},
+    {id: 'm-script', what: 'Write a demo script and rehearse it to time', status: 'partial', suggestion: true,
+     note: '<code>design/demo-script.md</code>: 20 minutes, every required beat, and what to do if the Wi-Fi or the model API fails.',
+     left: 'Rehearse it to time.'},
     {id: 'm-account', what: 'Have a demo account with Sandbox data and a working model key ready', status: 'partial', suggestion: true,
-     note: 'Local test account <code>evaltest</code> exists with the eval data.', left: 'Check the key’s rate limits the morning of the demo.'},
+     note: 'Connect a Sandbox bank, then <code>python evals/seed_demo.py &lt;user&gt;</code> plants the duplicate charge, the fees, the price rise and the injected merchant.',
+     left: 'Check the key’s rate limits the morning of the demo: the free tier throttles hard.'},
     {id: 'm-backup', what: 'Backup screen recording in case the Wi-Fi or the model API fails', status: 'todo', suggestion: true},
   ]},
   {title: 'Participation', pts: '15 pts', sub: 'From an end-of-project survey every team member fills out.', items: [
