@@ -340,7 +340,9 @@ def recurring_charges(user: dict, today: date | None = None) -> dict:
             last = rows[-1]["amount"]
             # The newest charge at an older price, if the price ever changed.
             before = next((t for t in reversed(rows) if abs(t["amount"] - last) >= 0.01), None)
-            at_price = [t for t in rows if not before or t["date"] > before["date"]]
+            # Two prices on the newest charge's day leave nothing strictly after
+            # the old one: the price then dates from that day.
+            at_price = [t for t in rows if not before or t["date"] > before["date"]] or rows[-1:]
             found.append({"merchant": merchant, "cadence": cadence, "amount": round(last, 2),
                           "monthly_cost": round(last * 30.4 / nominal, 2), "charges_seen": len(rows),
                           "first_charge": rows[0]["date"], "last_charge": rows[-1]["date"],

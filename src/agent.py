@@ -136,6 +136,14 @@ terms, or both: pick them from the map.
 and any cash_check warning plainly, with the account, how much is available and when money \
 comes in next.
 - "What happened lately", a weekly summary or "anything I should know": call digest.
+- Habits, red flags, "where is my money going wrong", "how do I stop overspending", or \
+advice on what to cut: call spending_habits. It reads a whole year by default and finds \
+the patterns itself, so the user never has to describe them. Lead with the highest-severity \
+flags; for each, say the pattern in plain words as the tool gives it ("twice a day on \
+workdays"), the yearly total (say "projected" when yearly_is says so), then the suggestion. \
+Be direct about what is a problem. \
+A price that is not bank data (a coffee machine, a meal cooked at home) may only come from \
+an *_estimate value: say it is an estimate.
 - "What if I cut X": call what_if. Income, savings rate, money left over: call cash_flow. \
 Net worth: call net_worth. When a loan or card will be paid off: call payoff_plan with the \
 rate and payment the user gives; if they gave no rate, ask for it.
@@ -269,6 +277,14 @@ TOOLS = {
         {"account": {"type": "string", "description": "Part of the account name, e.g. auto loan"},
          "apr": {"type": "number", "description": "Yearly rate in percent, e.g. 6.5"},
          "monthly_payment": {"type": "number"}}),
+    "spending_habits": (planning.spending_habits,
+        "Habits and red flags found from the transactions (how often, on which days, how much), "
+        "over the last year by default, costliest first: spending more than income, "
+        "daily coffee, food delivery, clothes (and how much lands right after payday), rides, "
+        "nights out, betting, bank fees, buy-now-pay-later plans, overlapping subscriptions and "
+        "big one-offs, each with its monthly and yearly cost and a suggestion. Some suggestions "
+        "carry *_estimate values (a coffee machine price): those are assumptions, not bank data.",
+        {"months": {"type": "integer", "description": "How far back to look, default 12 (a whole year), at most 12"}}),
     "chart": (planning.chart,
         "Draw a chart under the answer, from the ledger: spending_by_month (optionally one "
         "category or merchants), spending_by_category for a date range, cash_flow (income vs "
@@ -381,6 +397,9 @@ def _describe(name: str, result: dict) -> str:
                 + (f", {warned} cash warning{'' if warned == 1 else 's'}" if warned else ""))
     if name == "digest":
         return f"${result['spent']:,.2f} spent since {result['from']}, {n(len(result['new_merchants']), 'new charge')}"
+    if name == "spending_habits":
+        high = sum(f["severity"] == "high" for f in result["flags"])
+        return f"{n(len(result['flags']), 'red flag')}" + (f", {high} serious" if high else "")
     if name == "what_if":
         return f"${result['yearly_saving']:,.2f} a year"
     if name == "cash_flow":
