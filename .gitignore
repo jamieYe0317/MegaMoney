@@ -2,3 +2,6 @@
 data/
 .venv/
 __pycache__/
+
+# Showcase videos made by design/record_showcase.py (large; share them outside git)
+design/showcase/
