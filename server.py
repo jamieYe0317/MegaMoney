@@ -11,8 +11,10 @@ import queue
 import re
 import secrets
 import threading
+import time
 import uuid
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -30,9 +32,20 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import agent, guardrails, ledger, memory, planning, plaid, report, store
+from src import agent, alerts, guardrails, ledger, mailer, memory, planning, plaid, report, store
 
-app = FastAPI(title="MegaMoney")
+
+@asynccontextmanager
+async def lifespan(app):
+    # Email alerts are checked in the background every ALERT_EVERY_MINUTES
+    # (60 by default; 0 turns the background check off).
+    minutes = float(os.getenv("ALERT_EVERY_MINUTES") or 60)
+    if minutes > 0:
+        threading.Thread(target=alert_loop, args=(minutes * 60,), daemon=True).start()
+    yield
+
+
+app = FastAPI(title="MegaMoney", lifespan=lifespan)
 # One chat turn at a time per user, so two quick sends cannot interleave.
 chat_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
@@ -191,6 +204,9 @@ def sync(username: str = Depends(current_user)) -> dict:
         save_sync(username, plaid.sync(bank["access_token"], bank["cursor"]))
     except plaid.PlaidError as error:
         raise HTTPException(502, str(error))
+    # New transactions may hold something to tell the user about; email it
+    # without making the page wait for the mail server.
+    threading.Thread(target=send_alerts, args=(username,), daemon=True).start()
     return me(username)
 
 
@@ -458,6 +474,113 @@ def plan_panel(user: dict) -> dict:
         "cash_flow": planning.chart(user, "cash_flow", planning._add_months(
             planning._today(), -5).isoformat()[:7] + "-01").get("chart"),
     }
+
+
+# ---- Email alerts ------------------------------------------------------------
+# What is worth an email is decided in src/alerts.py, from computed figures only.
+
+alert_lock = threading.Lock()   # one alert round at a time, so nothing is mailed twice
+
+
+class AlertSettings(BaseModel):
+    email: str | None = None
+    on: bool | None = None
+    kinds: dict[str, bool] | None = None
+    large_charge: float | None = None
+    money_in: float | None = None
+    low_balance: float | None = None
+
+
+def app_url() -> str:
+    return os.getenv("APP_URL") or "http://localhost:8000"
+
+
+def send_alerts(username: str) -> dict:
+    """Email this user whatever alerts are due and record them. Returns what was sent."""
+    with alert_lock:
+        saved = store.read()["users"].get(username)
+        if not saved or not saved.get("bank"):
+            return {"sent": [], "error": ""}
+        due = alerts.due(memory.view(saved))
+        if not due:
+            return {"sent": [], "error": ""}
+        subject, text = alerts.compose(due, app_url())
+        error = ""
+        try:
+            mailer.send(alerts.settings(saved)["email"], subject, text)
+        except mailer.MailError as problem:
+            error = str(problem)
+        with store.edit() as db:
+            alerts.record(db["users"][username], due, subject, now(), error)
+        return {"sent": due, "error": error}
+
+
+def alert_round() -> None:
+    """Sync every bank with alerts on, then send what is due."""
+    for username, user in store.read()["users"].items():
+        if not (alerts.settings(user)["on"] and user.get("bank")):
+            continue
+        bank = user["bank"]
+        if bank.get("access_token") and plaid.configured():
+            try:
+                save_sync(username, plaid.sync(bank["access_token"], bank["cursor"]))
+            except Exception:
+                pass   # bank unreachable: check what is already on file
+        try:
+            send_alerts(username)
+        except Exception:
+            pass       # one user's problem must not stop the others
+
+
+def alert_loop(every_seconds: float) -> None:
+    while True:
+        time.sleep(every_seconds)
+        try:
+            alert_round()
+        except Exception:
+            pass
+
+
+@app.get("/api/alerts")
+def get_alerts(username: str = Depends(current_user)) -> dict:
+    return {**alerts.public(store.read()["users"][username]), "mail_ready": mailer.configured(),
+            "every_minutes": float(os.getenv("ALERT_EVERY_MINUTES") or 60)}
+
+
+@app.post("/api/alerts")
+def save_alerts(body: AlertSettings, username: str = Depends(current_user)) -> dict:
+    with store.edit() as db:
+        result = alerts.update(db["users"][username], body.model_dump(exclude_none=True),
+                               planning._today())
+        if "error" in result:
+            raise HTTPException(400, result["error"])
+    return get_alerts(username)
+
+
+@app.post("/api/alerts/test")
+def test_alert(username: str = Depends(current_user)) -> dict:
+    """Send one email to the saved address, to check that mail arrives."""
+    email = alerts.settings(store.read()["users"][username])["email"]
+    if not email:
+        raise HTTPException(400, "Save an email address first.")
+    try:
+        mailer.send(email, "MegaMoney: test email",
+                    "This is a test from MegaMoney. Alerts will arrive at this address.\n\n"
+                    "To change or stop them, open Settings in MegaMoney.")
+    except mailer.MailError as error:
+        raise HTTPException(502, str(error))
+    return {"sent_to": email}
+
+
+@app.post("/api/alerts/check")
+def check_alerts(username: str = Depends(current_user)) -> dict:
+    """Look for alerts now instead of waiting for the next round."""
+    if not store.read()["users"][username]["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    if not alerts.settings(store.read()["users"][username])["on"]:
+        raise HTTPException(409, "Turn alerts on first.")
+    result = send_alerts(username)
+    return {**get_alerts(username), "found": len(result["sent"]), "error": result["error"]}
 
 
 # ---- The opening report ------------------------------------------------------
