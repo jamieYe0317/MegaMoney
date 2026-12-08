@@ -121,7 +121,7 @@ def _flow(user: dict, start: str, end: str) -> dict | None:
             "figure": left, "figure_label": "left over" if left >= 0 else "short",
             "tone": "good" if left > 0 else "watch", "detail": detail,
             "chart": _chart(user, "cash_flow", start_date=start, end_date=end),
-            "evidence": _evidence("Month by month", [
+            "evidence": _evidence("Every month, in and out", [
                 {"label": m["month"], "detail": f"${m['income']:,.2f} in", "amount": m["spending"]}
                 for m in flow["months"]], limit=MONTHS + 1)}
 
@@ -140,12 +140,12 @@ def _where(user: dict, start: str, end: str) -> dict | None:
             "figure": summary["spending_total"], "figure_label": "spent", "tone": "neutral",
             "detail": detail,
             "chart": _chart(user, "spending_by_category", start_date=start, end_date=end),
-            "evidence": _evidence("By category", [
+            "evidence": _evidence("Every category", [
                 {"label": _pretty(g["group"]), "detail": f"{g['count']} charges", "amount": g["total"]}
                 for g in groups], summary["spending_total"])}
 
 
-def _repeating(user: dict, start: str, end: str) -> dict | None:
+def _recurring_part(user: dict, start: str, end: str) -> dict | None:
     """Charges that come back on a schedule."""
     found = ledger.recurring_charges(user)
     active = [r for r in found["recurring"] if r["still_active"]]
@@ -154,15 +154,15 @@ def _repeating(user: dict, start: str, end: str) -> dict | None:
         return None
     detail = (f"{len(active)} charges repeat on a schedule, which is ${monthly * 12:,.2f} a year "
               f"committed before you spend anything else. MegaMoney cannot cancel any of them.")
-    return {"id": "repeating", "title": "What repeats every month",
+    return {"title": "What repeats every month",
             "figure": monthly, "figure_label": "a month, committed", "tone": "neutral",
-            "detail": detail, "chart": None,
-            "evidence": _evidence("Still active", [
+            "detail": detail,
+            "evidence": _evidence("Each charge that repeats", [
                 {"label": r["merchant"], "detail": f"{r['cadence']} · next {r['next_expected']}",
                  "amount": r["amount"]} for r in active], None)}
 
 
-def _rises(user: dict, start: str, end: str) -> dict | None:
+def _rises_part(user: dict, start: str, end: str) -> dict | None:
     """Subscriptions charging more than they used to. The headline is what the
     rises add up to over a year, which is the number worth reacting to: read
     per charge, a $2.50 rise looks like nothing."""
@@ -174,16 +174,16 @@ def _rises(user: dict, start: str, end: str) -> dict | None:
     names = ", ".join(r["merchant"] for r in rises[:3])
     detail = (f"{names} now charge more than when they started. Nobody has to tell you about a "
               f"price rise on a subscription, so these are easy to keep paying without noticing.")
-    return {"id": "rises", "title": "What quietly went up",
+    return {"title": "What quietly went up",
             "figure": yearly, "figure_label": "a year more than you used to pay", "tone": "watch",
-            "detail": detail, "chart": None,
-            "evidence": _evidence("Price rises", [
+            "detail": detail,
+            "evidence": _evidence("Each price rise", [
                 {"label": r["merchant"],
                  "detail": f"was ${r['amount'] - r['price_change']:,.2f}, since {r['price_since']}",
                  "amount": r["amount"]} for r in rises], None)}
 
 
-def _errors(user: dict, start: str, end: str) -> dict | None:
+def _errors_part(user: dict, start: str, end: str) -> dict | None:
     """Fees and charges that look doubled: the money most likely to come back."""
     leaks = ledger.find_leaks(user, start, end)
     fees, doubles = leaks["bank_fees"], leaks["possible_duplicate_charges"]
@@ -201,13 +201,13 @@ def _errors(user: dict, start: str, end: str) -> dict | None:
     rows = _charge_rows(fees["transactions"]) + [
         {"label": d["merchant"], "detail": f"charged twice, {d['dates'][0]} and {d['dates'][1]}",
          "amount": d["amount"]} for d in doubles["pairs"]]
-    return {"id": "errors", "title": "Money you may be able to get back",
+    return {"title": "Money you may be able to get back",
             "figure": total, "figure_label": "in fees and doubled charges", "tone": "watch",
-            "detail": detail, "chart": None,
-            "evidence": _evidence("Every lead", rows, total)}
+            "detail": detail,
+            "evidence": _evidence("Every lead to check", rows, total)}
 
 
-def _habit(user: dict, start: str, end: str) -> dict | None:
+def _habit_part(user: dict, start: str, end: str) -> dict | None:
     """The repeated small purchase that costs the most over a year. Only the
     behavioural habits in planning.HABITS are considered: bank fees and
     overlapping services have steps and suggestions of their own."""
@@ -219,18 +219,43 @@ def _habit(user: dict, start: str, end: str) -> dict | None:
                    if start <= t["date"] <= end and ledger.spent(t)
                    and planning._habit(t) == flag["flag"]),
                   key=lambda t: t["date"], reverse=True)
-    return {"id": "habit", "title": "The habit that costs the most",
+    return {"title": "The habit that costs the most",
             "figure": flag["yearly_cost"],
             "figure_label": f"a year on {flag['flag'].lower()}", "tone": "watch",
-            "detail": f"{flag['what']} {flag['suggestion']}", "chart": None,
-            "evidence": _evidence("Most recent charges", _charge_rows(rows), None)}
+            "detail": f"{flag['what']} {flag['suggestion']}",
+            "evidence": _evidence("The most recent of them", _charge_rows(rows), None)}
 
 
-BUILDERS = (_flow, _where, _repeating, _rises, _errors, _habit)
+def _card(card_id: str, *parts) -> dict | None:
+    """One step of the report, from one or two related parts. The first part
+    that has anything to say becomes the headline; a second rides along beside
+    it. Pairing them is what keeps the report to a handful of cards instead of
+    a figure per screen."""
+    lead, *rest = [p for p in parts if p] or [None]
+    if not lead:
+        return None
+    card = dict(lead, id=card_id)
+    card.setdefault("chart", None)
+    if rest:
+        card["aside"] = rest[0]
+    return card
+
+
+def _commitments(user: dict, start: str, end: str) -> dict | None:
+    return _card("commitments", _recurring_part(user, start, end), _rises_part(user, start, end))
+
+
+def _costs(user: dict, start: str, end: str) -> dict | None:
+    return _card("costs", _habit_part(user, start, end), _errors_part(user, start, end))
+
+
+BUILDERS = (_flow, _where, _commitments, _costs)
 
 
 def findings(user: dict) -> list[dict]:
-    """The steps of the report, in the order they are read."""
+    """The steps of the report, in the order they are read. There are at most
+    four: a report someone will actually finish is short, and a figure that
+    cannot earn a card of its own rides along beside a related one."""
     start, end = _window(user)
     if not start:
         return []
@@ -288,7 +313,7 @@ def _budget_for_habit(user: dict, start: str, end: str) -> dict | None:
             "figure": limit, "figure_label": "a month",
             "why": f"${flag['monthly_cost']:,.2f} a month goes on this now. Half of it is "
                    f"${flag['yearly_cost'] / 2:,.2f} a year back.",
-            "from": "habit"}
+            "from": "costs"}
 
 
 def _budget_for_overlap(user: dict, start: str, end: str) -> dict | None:
@@ -307,7 +332,7 @@ def _budget_for_overlap(user: dict, start: str, end: str) -> dict | None:
             "figure": limit, "figure_label": "a month",
             "why": f"{flag['what']} A budget at the price of one of them turns red the month "
                    f"you are still paying for two.",
-            "from": "repeating"}
+            "from": "commitments"}
 
 
 def _goal_emergency(user: dict, start: str, end: str) -> dict | None:
@@ -353,7 +378,7 @@ def _ask_about_fees(user: dict, start: str, end: str) -> dict | None:
             "figure": total, "figure_label": "worth checking",
             "why": "Fees and double charges are not a plan to keep; they are a phone call to "
                    "make. Start that conversation here.",
-            "from": "errors"}
+            "from": "costs"}
 
 
 CANDIDATES = (_budget_for_habit, _budget_for_category, _budget_for_overlap,

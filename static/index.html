@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MegaMoney</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/report.css">
 
 <div id="error"></div>
 
@@ -28,6 +29,33 @@
   <button id="connect" class="primary">Connect to bank</button>
 </div>
 
+<div id="report" hidden>
+  <div class="report-shell">
+    <aside class="report-rail">
+      <div class="rail-head">
+        <span class="rail-kicker">Opening report</span>
+        <h1 class="rail-title">What your money has been doing</h1>
+        <p class="rail-meta" id="report-meta"></p>
+      </div>
+      <ol class="rail-steps" id="report-rail"></ol>
+      <p class="rail-note" id="report-partial" hidden>Your bank is still sending older
+        history, so these figures will firm up.</p>
+    </aside>
+    <main class="report-main">
+      <div class="report-top">
+        <span class="report-count" id="report-count"></span>
+        <button class="link" id="report-skip">Skip to chat</button>
+      </div>
+      <div class="report-stage" id="report-stage" role="region" aria-label="Opening report" tabindex="-1"></div>
+      <div class="report-nav">
+        <button class="secondary" id="report-back">Back</button>
+        <button class="primary" id="report-next">Next</button>
+      </div>
+    </main>
+  </div>
+  <p class="sr-only" id="report-live" aria-live="polite"></p>
+</div>
+
 <div id="chat" hidden>
   <header>
     <span class="brand"><span class="logo" aria-hidden="true">M</span>MegaMoney</span>
@@ -41,6 +69,7 @@
       <button id="account-button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Account"></button>
       <div id="account-menu" class="dropdown" role="menu" hidden>
         <div class="signed-in">Signed in as <b class="who"></b></div>
+        <button role="menuitem" id="replay-report">Opening report</button>
         <button role="menuitem" class="clear-history">Clear chat history</button>
         <button role="menuitem" class="logout">Log out</button>
         <button role="menuitem" id="disconnect" class="danger">Disconnect bank</button>
@@ -150,6 +179,7 @@
 </div>
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script src="/static/report.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
@@ -887,7 +917,10 @@ async function refresh() {
     $('auth').hidden = false; $('bind').hidden = true; $('chat').hidden = true;
     return;
   }
-  $('auth').hidden = true; $('bind').hidden = !!me.bank; $('chat').hidden = !me.bank;
+  // A bank with no opening report yet goes to the report, not to the chat.
+  const openReport = !!me.bank && !me.report_seen;
+  $('auth').hidden = true; $('bind').hidden = !!me.bank;
+  $('report').hidden = !openReport; $('chat').hidden = !me.bank || openReport;
   for (const who of all('.who')) who.textContent = me.username;
   $('account-button').textContent = me.username.slice(0, 1).toUpperCase();
   $('sandbox-hint').hidden = me.plaid_env !== 'sandbox';
@@ -897,8 +930,13 @@ async function refresh() {
   showModels(me.models);
   loadDashboard();
   showChat(await api('/api/chat'));
-  $('question').focus();
+  if (openReport) Report.open(); else $('question').focus();
 }
+
+$('report-next').onclick = () => Report.step(1);
+$('report-back').onclick = () => Report.step(-1);
+$('report-skip').onclick = () => Report.skip();
+$('replay-report').onclick = () => Report.open({replay: true});
 
 $('connect').onclick = () => run($('connect'), async () => {
   const {link_token} = await api('/api/plaid/link_token', {});
