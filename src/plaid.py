@@ -94,3 +94,17 @@ def first_sync(access_token: str, tries: int = 15, wait: float = 2.0) -> dict:
 def remove(access_token: str) -> None:
     """End our access to the bank; the access token stops working."""
     call("/item/remove", access_token=access_token)
+
+
+def sandbox_add_transaction(access_token: str, description: str, amount: float, day: str) -> None:
+    """Sandbox only: post a made-up purchase to a test bank, as if the user had
+    just bought something. It arrives through the next sync like a real one.
+    Positive amounts are money out, as everywhere else in Plaid.
+
+        api: https://plaid.com/docs/api/sandbox/#sandboxtransactionscreate
+    """
+    if env() != "sandbox":
+        raise PlaidError("Made-up transactions can only be added in the Plaid sandbox.")
+    call("/sandbox/transactions/create", access_token=access_token,
+         transactions=[{"description": description, "amount": amount,
+                        "date_transacted": day, "date_posted": day}])

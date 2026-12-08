@@ -32,7 +32,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import agent, alerts, guardrails, ledger, mailer, memory, planning, plaid, report, store
+from src import agent, alerts, demo_tools, guardrails, ledger, mailer, memory, planning, plaid, report, store
 
 
 @asynccontextmanager
@@ -542,8 +542,10 @@ def alert_loop(every_seconds: float) -> None:
 
 @app.get("/api/alerts")
 def get_alerts(username: str = Depends(current_user)) -> dict:
-    return {**alerts.public(store.read()["users"][username]), "mail_ready": mailer.configured(),
-            "every_minutes": float(os.getenv("ALERT_EVERY_MINUTES") or 60)}
+    user = store.read()["users"][username]
+    return {**alerts.public(user), "mail_ready": mailer.configured(),
+            "every_minutes": float(os.getenv("ALERT_EVERY_MINUTES") or 60),
+            "demo": demo_tools.state(user)}
 
 
 @app.post("/api/alerts")
@@ -613,6 +615,77 @@ def check_alerts(username: str = Depends(current_user)) -> dict:
         raise HTTPException(409, "Turn alerts on first.")
     result = send_alerts(username)
     return {**get_alerts(username), "found": len(result["sent"]), "error": result["error"]}
+
+
+# ---- Demo tools ----------------------------------------------------------------
+# Only with DEMO_TOOLS=1: add a charge partway through a demo and watch the alert.
+
+class DemoCharge(BaseModel):
+    merchant: str
+    amount: float
+    category: str = "FOOD_AND_DRINK"
+
+
+def demo_user(username: str) -> dict:
+    if not demo_tools.enabled():
+        raise HTTPException(404, "Demo tools are off. Set DEMO_TOOLS=1 in .env to use them.")
+    user = store.read()["users"][username]
+    if not user["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    return user
+
+
+@app.post("/api/demo/charge")
+def demo_charge(body: DemoCharge, username: str = Depends(current_user)) -> dict:
+    """Add a charge dated today, then look for alerts at once."""
+    user = demo_user(username)
+    checked = demo_tools.check(body.merchant, body.amount)
+    if isinstance(checked, str):
+        raise HTTPException(400, checked)
+    merchant, amount = checked
+    today = planning._today().isoformat()
+    if demo_tools.via_plaid(user):
+        bank = user["bank"]
+        before = set(user["transactions"])
+        try:
+            plaid.sandbox_add_transaction(bank["access_token"], merchant, amount, today)
+            added = None
+            for attempt in range(8):   # Plaid may take a moment to hand it back
+                bank = store.read()["users"][username]["bank"]
+                save_sync(username, plaid.sync(bank["access_token"], bank["cursor"]))
+                rows = store.read()["users"][username]["transactions"]
+                added = next((t for k, t in rows.items() if k not in before
+                              and abs(t["amount"] - amount) < 0.005), None)
+                if added:
+                    break
+                time.sleep(1.5)
+        except plaid.PlaidError as error:
+            raise HTTPException(502, str(error))
+        if not added:
+            raise HTTPException(504, "Plaid took the charge but has not sent it back yet. "
+                                     "Press Sync now in a minute.")
+    else:
+        with store.edit() as db:
+            added = demo_tools.local_charge(db["users"][username], merchant, amount, body.category)
+    result = send_alerts(username)
+    return {**get_alerts(username), "added": {k: added[k] for k in ("merchant", "amount", "category", "date")},
+            "via_plaid": demo_tools.via_plaid(user), "found": len(result["sent"]), "error": result["error"]}
+
+
+@app.post("/api/demo/start-from-yesterday")
+def demo_budgets(username: str = Depends(current_user)) -> dict:
+    demo_user(username)
+    with store.edit() as db:
+        count = demo_tools.start_from_yesterday(db["users"][username])
+    return {**get_alerts(username), "count": count}
+
+
+@app.post("/api/demo/clear")
+def demo_clear(username: str = Depends(current_user)) -> dict:
+    demo_user(username)
+    with store.edit() as db:
+        count = demo_tools.remove_local(db["users"][username])
+    return {**get_alerts(username), "count": count}
 
 
 # ---- The opening report ------------------------------------------------------

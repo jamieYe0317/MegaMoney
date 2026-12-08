@@ -444,6 +444,16 @@ main.fresh .composer-wrap { flex: 1; }
 .alert-card .link:hover { color: var(--ink); }
 .alert-card .link.danger { color: var(--red); }
 .alert-card .link:disabled { color: var(--faint); cursor: default; }
+.demo-card { border-style: dashed; }
+.demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.demo-row > input, .demo-row select { font: inherit; font-size: 14px; padding: 8px 12px; border: 1px solid var(--line);
+                                      border-radius: var(--r-md); background: var(--paper); color: var(--ink); }
+.demo-row > input { flex: 1 1 160px; min-width: 0; }
+.demo-row .demo-amount { padding: 3px 4px 3px 10px; border-radius: var(--r-md); font-size: 14px; }
+.demo-row .demo-amount input { font-size: 14px; width: 80px; }
+.demo-row .primary.small { border-radius: var(--r-md); }
+.demo-card .link { font: inherit; font-size: 13px; color: var(--ink-2); text-underline-offset: 2px; cursor: pointer; }
+.demo-links { margin: 12px 0 0; }
 .alert-kind { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; cursor: pointer;
               border-top: 1px solid var(--line); }
 .alert-label + .alert-kind { border-top: 0; padding-top: 2px; }
