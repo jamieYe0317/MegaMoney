@@ -63,30 +63,27 @@ def test_the_report_is_short_enough_to_finish(user):
 
 # ---- Evidence --------------------------------------------------------------------
 
-def test_every_figure_shows_the_rows_behind_it(found):
+def test_every_figure_shows_either_a_chart_or_the_rows_behind_it(found):
     for finding in found.values():
         for part in (finding, finding.get("aside")):
             if not part:
                 continue
-            assert part["evidence"]["rows"], f"{finding['id']} has a figure with nothing under it"
-            assert part["evidence"]["caption"]
+            rows = (part.get("evidence") or {}).get("rows")
+            assert part.get("chart") or rows, f"{finding['id']} has a figure with nothing under it"
+            if rows:
+                assert part["evidence"]["caption"]
 
 
-def test_a_long_evidence_list_reports_what_it_left_out(found):
+def test_a_preview_stays_short_and_says_what_it_left_out(found):
     # 200-odd coffees cannot all be listed, so the card says how many are missing.
     assert found["costs"]["evidence"]["more"] > 0
     assert len(found["costs"]["evidence"]["rows"]) == report.EVIDENCE_ROWS
 
 
-def test_shown_rows_and_the_remainder_add_up_to_the_figure(found):
-    where = found["where"]
-    shown = sum(r["amount"] for r in where["evidence"]["rows"])
-    assert shown + where["evidence"]["more_total"] == pytest.approx(where["figure"], abs=0.01)
-
-
-def test_every_month_of_the_window_is_listed_not_just_the_first_few(user, found):
-    months = planning.cash_flow(user, *report._window(user))["months"]
-    assert len(found["flow"]["evidence"]["rows"]) == len(months)
+def test_shown_rows_and_the_remainder_add_up_to_the_figure():
+    rows = [{"label": str(n), "detail": "", "amount": 10.0} for n in range(10)]
+    block = report._evidence("Ten of them", rows, total=100.0)
+    assert sum(r["amount"] for r in block["rows"]) + block["more_total"] == pytest.approx(100.0)
 
 
 # ---- Findings with nothing behind them are dropped --------------------------------

@@ -17,11 +17,12 @@ const Report = (() => {
 
   // ---- Pieces of a step ----
 
-  // The rows a figure was added up from. Collapsed, because the figure is the
-  // point and the rows are for the reader who does not believe it.
+  // A few of the rows a figure was added up from, shown rather than hidden
+  // behind a disclosure: a figure with its charges under it is read in one go,
+  // and nobody opens the drawer to check.
   function evidenceNode(evidence) {
-    const box = el('details', 'evidence');
-    box.appendChild(el('summary', '', evidence.caption));
+    const box = el('div', 'evidence');
+    box.appendChild(el('p', 'evidence-label', evidence.caption));
     const table = box.appendChild(el('table'));
     for (const r of evidence.rows) {
       const tr = table.appendChild(el('tr'));
@@ -40,7 +41,16 @@ const Report = (() => {
 
   function chartNode(spec) {
     const box = el('div', `step-chart chart-${spec.type}`);
-    box.appendChild(drawChart(spec));
+    const viz = box.appendChild(drawChart(spec));
+    // The card is already titled, and a drawer to open is one thing too many:
+    // the exact values stay for screen readers, without the disclosure.
+    viz.querySelector('.title')?.remove();
+    const drawer = viz.querySelector('details');
+    if (drawer) {
+      const quiet = el('div', 'sr-only');
+      quiet.appendChild(drawer.querySelector('table'));
+      drawer.replaceWith(quiet);
+    }
     // Each bar starts growing a little after the one before it.
     box.querySelectorAll('.mark').forEach((mark, i) => {
       mark.style.animationDelay = `${220 + i * 40}ms`;
@@ -63,7 +73,6 @@ const Report = (() => {
 
   function findingStep(finding) {
     const card = el('div', 'step-card');
-    card.appendChild(el('p', 'step-kicker', 'What we found'));
     card.appendChild(el('h2', 'step-title', finding.title));
     card.appendChild(el('p', `step-figure ${finding.tone}`, money(finding.figure)));
     card.appendChild(el('p', 'step-figure-label', finding.figure_label));
@@ -97,17 +106,14 @@ const Report = (() => {
 
   function plansStep() {
     const body = el('div', 'step-card');
-    body.appendChild(el('p', 'step-kicker', 'Where to start'));
     body.appendChild(el('h2', 'step-title', 'Pick what you want to work on'));
     body.appendChild(el('p', 'step-detail',
-      'These come straight from the figures above. Pick any, or none: you can ' +
-      'change them later by saying so in the chat.'));
+      'Pick any, or none. You can change them later in the chat.'));
     const list = body.appendChild(el('ul', 'plans'));
     list.id = 'report-plans';
     for (const plan of plans) list.appendChild(el('li')).appendChild(planCard(plan));
     body.appendChild(el('p', 'plans-note',
-      'MegaMoney can only read your bank. It cannot cancel a subscription, move ' +
-      'money or claim a refund for you.'));
+      'MegaMoney can only read your bank: it cannot cancel, move or claim anything for you.'));
     return body;
   }
 
@@ -191,7 +197,7 @@ const Report = (() => {
   }
 
   function onKey(event) {
-    if ($('report').hidden || event.target.closest('details, summary')) return;
+    if ($('report').hidden) return;
     if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
     else if (event.key === 'Escape') { event.preventDefault(); skip(); }

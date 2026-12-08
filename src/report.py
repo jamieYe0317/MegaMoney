@@ -7,8 +7,8 @@ out of one place. Nothing in this module reads a model except rank(), and all
 rank() does is put suggestions that already exist into a different order.
 
   findings(user)     the steps of the report: a title, one figure, a sentence,
-                     a chart where there is one, and the rows the figure was
-                     added up from, so the user can check it
+                     and then either a chart or a few of the rows the figure
+                     was added up from, so the user can see what it is made of
   suggestions(user)  budgets and goals to start from, each carrying the
                      finding that produced it
   rank(...)          one model call that orders the suggestions
@@ -31,7 +31,7 @@ from . import agent, guardrails, ledger, planning
 log = logging.getLogger("megamoney.report")
 
 MONTHS = 12           # how far back the report looks
-EVIDENCE_ROWS = 8     # rows shown under a figure before the rest are summed up
+EVIDENCE_ROWS = 4     # rows previewed under a figure before the rest are summed up
 MIN_FIGURE = 20.0     # a figure smaller than this is not worth its own step
 MAX_SUGGESTIONS = 5
 
@@ -80,12 +80,11 @@ def _chart(user: dict, kind: str, **kw) -> dict | None:
     return planning.chart(user, kind, **kw).get("chart")
 
 
-def _evidence(caption: str, rows: list[dict], total: float | None = None,
-              limit: int = EVIDENCE_ROWS) -> dict:
-    """The rows behind a figure. More than `limit` of them and the rest are
-    reported as a remainder rather than silently dropped, so what is shown and
-    what was counted always add up."""
-    shown, rest = rows[:limit], rows[limit:]
+def _evidence(caption: str, rows: list[dict], total: float | None = None) -> dict:
+    """A few of the rows behind a figure, shown with it. The rest are reported
+    as a remainder rather than silently dropped, so what is on screen and what
+    was counted always add up."""
+    shown, rest = rows[:EVIDENCE_ROWS], rows[EVIDENCE_ROWS:]
     block = {"caption": caption, "rows": shown}
     if rest:
         block["more"] = len(rest)
@@ -112,18 +111,14 @@ def _flow(user: dict, start: str, end: str) -> dict | None:
         return None
     left, income = flow["total_left_over"], flow["total_income"]
     rate = flow["savings_rate_percent"]
-    detail = (f"${income:,.2f} came in and ${flow['total_spending']:,.2f} went out between "
-              f"{start} and {end}.")
+    detail = f"${income:,.2f} came in, ${flow['total_spending']:,.2f} went out."
     if income and rate is not None:
-        detail += (f" You kept {rate:.1f}% of what you earned." if left > 0 else
+        detail += (f" You kept {rate:.1f}% of it." if left > 0 else
                    f" You spent ${-left:,.2f} more than came in.")
     return {"id": "flow", "title": "What came in, and what went out",
             "figure": left, "figure_label": "left over" if left >= 0 else "short",
             "tone": "good" if left > 0 else "watch", "detail": detail,
-            "chart": _chart(user, "cash_flow", start_date=start, end_date=end),
-            "evidence": _evidence("Every month, in and out", [
-                {"label": m["month"], "detail": f"${m['income']:,.2f} in", "amount": m["spending"]}
-                for m in flow["months"]], limit=MONTHS + 1)}
+            "chart": _chart(user, "cash_flow", start_date=start, end_date=end)}
 
 
 def _where(user: dict, start: str, end: str) -> dict | None:
@@ -134,15 +129,12 @@ def _where(user: dict, start: str, end: str) -> dict | None:
         return None
     top = groups[:3]
     share = 100 * sum(g["total"] for g in top) / summary["spending_total"]
-    detail = (f"{', '.join(_pretty(g['group']) for g in top)} took {share:.0f}% of everything "
-              f"you spent. Transfers between your own accounts and card payments are left out.")
+    detail = (f"{', '.join(_pretty(g['group']) for g in top)} took {share:.0f}% of it. "
+              f"Transfers between your own accounts and card payments are left out.")
     return {"id": "where", "title": "Where the money went",
             "figure": summary["spending_total"], "figure_label": "spent", "tone": "neutral",
             "detail": detail,
-            "chart": _chart(user, "spending_by_category", start_date=start, end_date=end),
-            "evidence": _evidence("Every category", [
-                {"label": _pretty(g["group"]), "detail": f"{g['count']} charges", "amount": g["total"]}
-                for g in groups], summary["spending_total"])}
+            "chart": _chart(user, "spending_by_category", start_date=start, end_date=end)}
 
 
 def _recurring_part(user: dict, start: str, end: str) -> dict | None:
@@ -152,12 +144,12 @@ def _recurring_part(user: dict, start: str, end: str) -> dict | None:
     monthly = found["monthly_total_active"]
     if not active or monthly < MIN_FIGURE:
         return None
-    detail = (f"{len(active)} charges repeat on a schedule, which is ${monthly * 12:,.2f} a year "
-              f"committed before you spend anything else. MegaMoney cannot cancel any of them.")
+    detail = (f"{len(active)} charges repeat on a schedule: ${monthly * 12:,.2f} a year, spent "
+              f"before you decide anything.")
     return {"title": "What repeats every month",
             "figure": monthly, "figure_label": "a month, committed", "tone": "neutral",
             "detail": detail,
-            "evidence": _evidence("Each charge that repeats", [
+            "evidence": _evidence("What repeats", [
                 {"label": r["merchant"], "detail": f"{r['cadence']} · next {r['next_expected']}",
                  "amount": r["amount"]} for r in active], None)}
 
@@ -172,12 +164,12 @@ def _rises_part(user: dict, start: str, end: str) -> dict | None:
         return None
     yearly = round(sum(r["price_change"] * 365 / ledger.CADENCES[r["cadence"]][0] for r in rises), 2)
     names = ", ".join(r["merchant"] for r in rises[:3])
-    detail = (f"{names} now charge more than when they started. Nobody has to tell you about a "
-              f"price rise on a subscription, so these are easy to keep paying without noticing.")
+    detail = (f"{names} now charge more than when they started. Nobody has to tell you when that "
+              f"happens.")
     return {"title": "What quietly went up",
             "figure": yearly, "figure_label": "a year more than you used to pay", "tone": "watch",
             "detail": detail,
-            "evidence": _evidence("Each price rise", [
+            "evidence": _evidence("The rises", [
                 {"label": r["merchant"],
                  "detail": f"was ${r['amount'] - r['price_change']:,.2f}, since {r['price_since']}",
                  "amount": r["amount"]} for r in rises], None)}
@@ -196,15 +188,14 @@ def _errors_part(user: dict, start: str, end: str) -> dict | None:
     if doubles["count"]:
         parts.append(f"{doubles['count']} pair{'' if doubles['count'] == 1 else 's'} of identical "
                      f"charges a day apart, worth ${doubles['total']:,.2f}")
-    detail = (f"{' and '.join(parts)}. These are leads, not proven errors: check each one before "
-              f"you ask for it back.")
+    detail = f"{' and '.join(parts)}. Leads, not proven errors: check each before you ask for it back."
     rows = _charge_rows(fees["transactions"]) + [
         {"label": d["merchant"], "detail": f"charged twice, {d['dates'][0]} and {d['dates'][1]}",
          "amount": d["amount"]} for d in doubles["pairs"]]
     return {"title": "Money you may be able to get back",
             "figure": total, "figure_label": "in fees and doubled charges", "tone": "watch",
             "detail": detail,
-            "evidence": _evidence("Every lead to check", rows, total)}
+            "evidence": _evidence("Worth checking", rows, total)}
 
 
 def _habit_part(user: dict, start: str, end: str) -> dict | None:
@@ -219,11 +210,14 @@ def _habit_part(user: dict, start: str, end: str) -> dict | None:
                    if start <= t["date"] <= end and ledger.spent(t)
                    and planning._habit(t) == flag["flag"]),
                   key=lambda t: t["date"], reverse=True)
+    # planning.spending_habits writes a paragraph for the agent to read; the
+    # report keeps the shape of the habit and leaves the advice to the plans.
     return {"title": "The habit that costs the most",
             "figure": flag["yearly_cost"],
             "figure_label": f"a year on {flag['flag'].lower()}", "tone": "watch",
-            "detail": f"{flag['what']} {flag['suggestion']}",
-            "evidence": _evidence("The most recent of them", _charge_rows(rows), None)}
+            "detail": f"{flag['pattern'].capitalize()}, {flag['count']} purchases, "
+                      f"${flag['monthly_cost']:,.2f} a month.",
+            "evidence": _evidence("The latest of them", _charge_rows(rows), None)}
 
 
 def _card(card_id: str, *parts) -> dict | None:

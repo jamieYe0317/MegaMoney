@@ -160,10 +160,11 @@ def test_opening_report_uses_corrections(client, today):
         memory.remember(db["users"]["tester"], "correction", "That is tuition.",
                         merchant="Columbia Gas", category="GENERAL_SERVICES_EDUCATION")
     after = client.get("/api/report").json()
-    categories = {r["label"] for r in next(
-        f for f in after["findings"] if f["id"] == "where")["evidence"]["rows"]}
-    assert "General services" in categories
-    assert before != after
+    # The gas bill is tuition now, so it has left the rent and utilities bar.
+    def rent(r):
+        chart = next(f for f in r["findings"] if f["id"] == "where")["chart"]
+        return dict(zip(chart["labels"], chart["series"][0]["values"]))["RENT_AND_UTILITIES"]
+    assert rent(after) < rent(before)
 
 
 def test_accepting_a_suggestion_saves_a_real_plan_and_closes_the_report(client, today):
