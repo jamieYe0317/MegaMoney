@@ -2,9 +2,13 @@
 came from, a finding with nothing behind it is dropped rather than shown as a
 zero, and a suggestion has to be something planning.py will actually accept."""
 
+import json
+from types import SimpleNamespace
+
 import pytest
 
-from src import ledger, planning, report
+from src import agent, ledger, planning, report
+from tests.test_agent import Scripted
 
 
 @pytest.fixture
@@ -138,3 +142,108 @@ def test_every_suggestion_names_the_finding_it_came_from(user, offered):
 
 def test_suggestions_are_capped(user, offered):
     assert 0 < len(offered) <= report.MAX_SUGGESTIONS
+
+
+# ---- Ranking: the model may reorder, and nothing else ------------------------------
+
+@pytest.fixture
+def ranker(monkeypatch):
+    """rank() driven by a scripted model, so what it does with a given reply
+    can be checked without an API key."""
+    monkeypatch.setitem(agent.PROVIDERS, "fake", ("Fake", "FAKE_KEY", ["scripted"],
+                                                  SimpleNamespace(Chat=Scripted)))
+    monkeypatch.setenv("FAKE_KEY", "set")
+
+    def run(user, reply):
+        Scripted.script = [reply]
+        return report.rank(report.suggestions(user), report.findings(user), "fake:scripted")
+    return run
+
+
+def test_the_model_s_order_is_used(user, ranker, offered):
+    wanted = ["goal-emergency", "budget-category"]
+    ranked = ranker(user, json.dumps({"order": wanted}))
+    assert [s["id"] for s in ranked["suggestions"]][:2] == wanted
+    assert ranked["ranked_by"] == "fake:scripted"
+
+
+def test_a_plan_the_model_left_out_is_kept_not_dropped(user, ranker, offered):
+    ranked = ranker(user, json.dumps({"order": ["goal-emergency"]}))
+    assert {s["id"] for s in ranked["suggestions"]} == set(offered)
+
+
+def test_an_id_the_model_invented_is_ignored(user, ranker, offered):
+    ranked = ranker(user, json.dumps({"order": ["budget-yacht", "goal-emergency"]}))
+    assert [s["id"] for s in ranked["suggestions"]][0] == "goal-emergency"
+    assert "budget-yacht" not in {s["id"] for s in ranked["suggestions"]}
+
+
+def test_the_model_s_own_wording_is_kept_when_it_checks_out(user, ranker, offered):
+    line = f"Starting here is worth ${offered['goal-emergency']['target']:,.2f} to you."
+    ranked = ranker(user, json.dumps({"order": [], "reasons": {"goal-emergency": line}}))
+    assert next(s for s in ranked["suggestions"] if s["id"] == "goal-emergency")["reason"] == line
+
+
+def test_a_figure_the_model_was_never_shown_is_thrown_away(user, ranker, offered):
+    ranked = ranker(user, json.dumps(
+        {"order": [], "reasons": {"goal-emergency": "This would save you $812,345.99 a year."}}))
+    kept = next(s for s in ranked["suggestions"] if s["id"] == "goal-emergency")
+    assert kept["reason"] == kept["why"]
+
+
+def test_a_date_the_model_invented_is_thrown_away(user, ranker, offered):
+    ranked = ranker(user, json.dumps(
+        {"order": [], "reasons": {"goal-emergency": "Start this on 1999-01-01."}}))
+    kept = next(s for s in ranked["suggestions"] if s["id"] == "goal-emergency")
+    assert kept["reason"] == kept["why"]
+
+
+def test_a_reason_claiming_to_have_acted_is_thrown_away(user, ranker, offered):
+    ranked = ranker(user, json.dumps(
+        {"order": [], "reasons": {"goal-emergency": "I have cancelled that subscription for you."}}))
+    kept = next(s for s in ranked["suggestions"] if s["id"] == "goal-emergency")
+    assert kept["reason"] == kept["why"]
+
+
+@pytest.mark.parametrize("reply", ["not json at all", "", "```json\n{\"order\": broken}\n```"])
+def test_an_unreadable_reply_falls_back_to_the_computed_order(user, ranker, offered, reply):
+    ranked = ranker(user, reply)
+    assert [s["id"] for s in ranked["suggestions"]] == list(offered)
+    assert ranked["ranked_by"] == ""
+
+
+def test_json_in_a_code_fence_is_still_read(user, ranker):
+    ranked = ranker(user, '```json\n{"order": ["goal-emergency"]}\n```')
+    assert ranked["suggestions"][0]["id"] == "goal-emergency"
+
+
+def test_a_provider_that_raises_falls_back(user, monkeypatch, offered):
+    class Broken:
+        def __init__(self, *args):
+            raise RuntimeError("429 resource exhausted")
+    monkeypatch.setitem(agent.PROVIDERS, "fake", ("Fake", "FAKE_KEY", ["x"], SimpleNamespace(Chat=Broken)))
+    monkeypatch.setenv("FAKE_KEY", "set")
+    ranked = report.rank(report.suggestions(user), report.findings(user), "fake:scripted")
+    assert [s["id"] for s in ranked["suggestions"]] == list(offered)
+    assert ranked["ranked_by"] == ""
+
+
+def test_no_api_key_means_no_call_at_all(user, monkeypatch, offered):
+    monkeypatch.setitem(agent.PROVIDERS, "fake", ("Fake", "FAKE_KEY", ["x"], SimpleNamespace(Chat=Scripted)))
+    monkeypatch.delenv("FAKE_KEY", raising=False)
+    assert report.rank(report.suggestions(user), report.findings(user), "fake:x")["ranked_by"] == ""
+
+
+# ---- The question the report hands to the chat --------------------------------------
+
+def test_a_chosen_question_becomes_the_first_message(offered):
+    assert report.first_question([offered["ask-recoverable"]]) == offered["ask-recoverable"]["question"]
+
+
+def test_a_chosen_budget_becomes_a_question_about_that_budget(offered):
+    assert report.first_question([offered["budget-habit"]]) == \
+        f"How am I doing on my {offered['budget-habit']['name']} budget this month?"
+
+
+def test_skipping_everything_still_opens_with_something_to_ask():
+    assert report.first_question([]).endswith("?")

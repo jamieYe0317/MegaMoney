@@ -20,10 +20,15 @@ questions to put to the agent; the report never offers to do something
 MegaMoney cannot do.
 """
 
+import json
+import logging
+import os
 import re
 from datetime import date
 
-from . import ledger, planning
+from . import agent, guardrails, ledger, planning
+
+log = logging.getLogger("megamoney.report")
 
 MONTHS = 12           # how far back the report looks
 EVIDENCE_ROWS = 8     # rows shown under a figure before the rest are summed up
@@ -373,3 +378,108 @@ def report(user: dict) -> dict:
     return {"findings": findings(user), "suggestions": suggestions(user),
             "coverage": {**ledger.coverage(user), "from": start, "to": end,
                          "months": round(_months_covered(start, end), 1) if start else 0}}
+
+
+def first_question(accepted: list[dict]) -> str:
+    """What to put in the chat box when the report closes, so the first turn
+    carries on from what the user just chose rather than starting cold."""
+    for s in accepted:
+        if s["kind"] == "question":
+            return s["question"]
+    for s in accepted:
+        if s["kind"] == "budget":
+            return f"How am I doing on my {s['name']} budget this month?"
+        if s["kind"] == "goal":
+            return f"What would I have to change to hit my {s['name']} goal?"
+    return "Of everything in that report, what should I deal with first?"
+
+
+# ---- Ranking: the one model call in the flow -------------------------------------
+# The model is given suggestions that already exist, with the figures behind
+# them, and asked only which order they should be read in. It cannot add a
+# suggestion, change a limit or introduce a number: anything it writes is
+# checked against what it was shown, by the same guardrails that check a chat
+# answer, and anything that fails falls back to the line written in code.
+
+MAX_REASON = 220   # characters of the model's own wording that are kept
+
+RANK_SYSTEM = """You order money plans for someone who has just connected their \
+bank for the first time. You are given findings from their ledger and a list of \
+plans already worked out from those findings.
+
+Put the plans in the order this person should consider them. Lead with the one \
+that is worth the most to them and that they are most likely to keep. A plan \
+that saves a little but will certainly be kept beats one that saves a lot and \
+will be abandoned.
+
+Reply with JSON and nothing else:
+
+{"order": ["plan-id", ...], "reasons": {"plan-id": "one sentence"}}
+
+Rules. Use every plan id exactly once and invent none. Each reason is one \
+sentence, addressed to the user, saying why this plan is worth their attention \
+now. Use only figures that appear above: never calculate a new one, never \
+estimate, never give a date. If you have nothing to add to a plan, leave its \
+reason out."""
+
+
+def _rank_prompt(found: list[dict], offered: list[dict]) -> str:
+    lines = ["What the ledger shows:"]
+    for f in found:
+        lines.append(f"- {f['title']}: ${f['figure']:,.2f} {f['figure_label']}. {f['detail']}")
+    lines.append("\nThe plans to order:")
+    for s in offered:
+        kind = {"budget": "monthly budget", "goal": "savings goal"}.get(s["kind"], "question to ask")
+        lines.append(f"- id {s['id']} ({kind}) \"{s['name']}\", ${s['figure']:,.2f} "
+                     f"{s['figure_label']}. Worked out because: {s['why']}")
+    return "\n".join(lines)
+
+
+def _json_object(text: str) -> dict:
+    """The JSON object in a reply, fenced or not."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("no JSON object in the reply")
+    return json.loads(text[start:end + 1])
+
+
+def rank(offered: list[dict], found: list[dict], model_id: str) -> dict:
+    """Put the suggestions in the order a model thinks they should be read, and
+    let it write one line for each. Every failure - no key, bad JSON, a rate
+    limit, a figure it was never shown - falls back to the order and the
+    wording computed in code, so the report never waits on the model and never
+    shows anything the model made up."""
+    fallback = {"suggestions": offered, "ranked_by": ""}
+    provider, _, model = (model_id or "").partition(":")
+    if not offered or provider not in agent.PROVIDERS or not os.getenv(agent.PROVIDERS[provider][1]):
+        return fallback
+    prompt = _rank_prompt(found, offered)
+    try:
+        chat = agent.PROVIDERS[provider][3].Chat(model, RANK_SYSTEM, [], [], prompt)
+        text, _ = chat.step(allow_tools=False)
+        picked = _json_object(text)
+    except Exception as error:
+        log.warning("Ranking the report's suggestions failed, using the computed order: %s", error)
+        return fallback
+
+    by_id = {s["id"]: s for s in offered}
+    ordered, seen = [], set()
+    for chosen in picked.get("order") or []:
+        if isinstance(chosen, str) and chosen in by_id and chosen not in seen:
+            seen.add(chosen)
+            ordered.append(by_id[chosen])
+    # A plan the model left out is still a plan: it goes back on the end.
+    ordered += [s for s in offered if s["id"] not in seen]
+
+    reasons = picked.get("reasons")
+    numbers, dates = guardrails.known_numbers(prompt), guardrails.known_dates(prompt)
+    ranked = []
+    for s in ordered:
+        line = " ".join(str((reasons or {}).get(s["id"], "")).split())[:MAX_REASON]
+        unsupported = (guardrails.unsupported_amounts(line, numbers)
+                       or guardrails.unsupported_dates(line, dates)
+                       or guardrails.check_reply(line, RANK_SYSTEM)[0])
+        if line and unsupported:
+            log.warning("Dropped the model's reason for %s: %s", s["id"], line)
+        ranked.append(dict(s, reason=s["why"] if (not line or unsupported) else line))
+    return {"suggestions": ranked, "ranked_by": model_id}
