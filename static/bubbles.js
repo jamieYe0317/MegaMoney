@@ -2,13 +2,14 @@
 // spent, the merchant's logo inside where the bank gives one and its name where
 // it does not (src/illustrate.py builds the spec). A logo is the whole bubble,
 // with nothing behind it and the amount on a tag at its foot; a merchant with
-// no logo is drawn by hand with rough.js, in a fill pattern picked at random. Numbers come from the spec and are only drawn.
+// no logo is drawn by hand with rough.js, in a fill pattern picked at random (roughFills in static/sketch.js). Numbers come from the spec and are only drawn.
 //
 //   bubbleChart(spec, how) -> <svg>     spec: {title, labels, series: [{values}], logos: [url or '']}
 //   how (all optional): bare    no title above the bubbles
 //                       float   the bubbles are scattered loosely, differently on every load,
 //                               and each drifts a little on its own path
 //                       fill    draw only as many bubbles, biggest first, as fill the picture
+//                       onPick  onPick(label) runs when a bubble is clicked
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
   const COLORS = ['#ff8fab', '#ffb561', '#f4cf4b', '#86d39a', '#74c0fc', '#b197fc'];
@@ -19,15 +20,6 @@
   // with the bubbles the same size.
   const FLOAT_HEIGHT = 290, LOOSE = {near: 1.05, far: 2.45, stray: 1.5};
   const INK = '#2b2a26', HAND = '"Chalkboard SE", "Bradley Hand", "Comic Sans MS", "Segoe Print", cursive';
-  // Every rough.js fill pattern, each with the spacing and line weight that suit it.
-  const PATTERNS = [{fillStyle: 'solid'},
-                    {fillStyle: 'hachure', hachureGap: 4.6, fillWeight: 2.1},
-                    {fillStyle: 'cross-hatch', hachureGap: 6.5, fillWeight: 1.3},
-                    {fillStyle: 'zigzag', hachureGap: 6, fillWeight: 1.6},
-                    {fillStyle: 'zigzag-line', hachureGap: 7, fillWeight: 1.3},
-                    {fillStyle: 'dashed', hachureGap: 5.5, fillWeight: 1.9},
-                    {fillStyle: 'dots', hachureGap: 8, fillWeight: 2.2}];
-
   const css = document.createElement('style');
   css.textContent = `
     .bubble-svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -40,6 +32,7 @@
     .bubble-svg .bubble { transform-box: fill-box; transform-origin: center; opacity: 0;
                           animation: bubble-in .45s cubic-bezier(.2, .9, .3, 1.2) forwards; animation-delay: var(--d, 0s); }
     @keyframes bubble-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+    .bubble-svg .pick { cursor: pointer; }
     .bubble-svg .drift { animation: bubble-drift var(--t, 5s) ease-in-out var(--at, 0s) infinite alternate; }
     @keyframes bubble-drift { from { transform: translate(calc(-1 * var(--dx, 3px)), var(--dy, 5px)); }
                               to { transform: translate(var(--dx, 3px), calc(-1 * var(--dy, 5px))); } }
@@ -79,21 +72,9 @@
     return placed;
   }
 
-  // The patterns in a random order: bubbles take them in turn, so no two
-  // neighbours match until every pattern has been used.
-  function shuffled() {
-    const list = PATTERNS.slice();
-    for (let i = list.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [list[i], list[j]] = [list[j], list[i]];
-    }
-    return list;
-  }
-
   let clips = 0;
   window.bubbleChart = (spec, how = {}) => {
-    const pen = window.rough?.svg(node('svg', {})), patterns = shuffled();
-    let drawn = 0;
+    const pen = window.rough?.svg(node('svg', {})), fill = window.roughFills();
     const values = spec.series[0].values.map(v => Math.abs(v)), max = Math.max(1, ...values);
     const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a]);
     // Floating bubbles stand twice as far apart, plus the room two neighbours
@@ -137,15 +118,20 @@
       }
       const g = drift.appendChild(node('g', {class: 'bubble'}));
       g.style.setProperty('--d', `${(0.05 * at).toFixed(2)}s`);
+      if (how.onPick) {
+        g.classList.add('pick');
+        g.setAttribute('tabindex', 0); g.setAttribute('role', 'button');
+        g.setAttribute('aria-label', `${label}: ${exact(values[i])}`);
+        g.onclick = () => how.onPick(label);
+        g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); how.onPick(label); } };
+      }
       g.appendChild(node('title', {}, `${label}: ${exact(values[i])}`));
       // No logo (or one that fails to load): a circle drawn by hand in the next
       // pattern, with the name and the amount written inside.
       const byHand = () => {
         if (pen) {
-          const pattern = patterns[drawn++ % patterns.length];
           g.appendChild(pen.circle(cx, cy, 2 * r, {roughness: 1.3, bowing: 1.1, stroke: INK, strokeWidth: 1.5,
-            fill: color, hachureAngle: Math.round(Math.random() * 150 - 75), ...pattern,
-            hachureGap: Math.min(pattern.hachureGap, Math.max(3.5, r / 5))}));   // small bubbles need a tighter fill
+            fill: color, ...fill(Math.max(3.5, r / 5))}));   // small bubbles need a tighter fill
           g.classList.add('hand');
         } else g.appendChild(node('circle', {cx, cy, r, fill: color, 'fill-opacity': .3, stroke: color, 'stroke-width': 1.5}));
         if (r >= 20) g.appendChild(node('text', {class: 'name', x: cx, y: cy + (amount ? -2 : 4), 'text-anchor': 'middle',

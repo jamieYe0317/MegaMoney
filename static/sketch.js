@@ -5,7 +5,7 @@
 // drawn here, never computed.
 //
 //   sketchChart(spec) -> <svg>     spec: {type, title, labels, series: [{name, values}]}
-//   types: hbar (a ranking), bar (months), line (months), donut (parts of a whole)
+//   types: hbar (a ranking), bar (months or dates), line (months), donut (parts of a whole)
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
   const INK = '#2b2a26', FAINT = '#8a8578', GRID = '#ebe5d6', ACCENT = '#e8590c';
@@ -14,6 +14,31 @@
   const OTHER = '#cfcabd';
   const FONT = '"Chalkboard SE", "Bradley Hand", "Comic Sans MS", "Segoe Print", cursive';
   const W = 600;
+
+  // Every rough.js fill pattern, each with the spacing and line weight that suit it.
+  const PATTERNS = [{fillStyle: 'solid'},
+                    {fillStyle: 'hachure', hachureGap: 4.6, fillWeight: 2.1},
+                    {fillStyle: 'cross-hatch', hachureGap: 6.5, fillWeight: 1.3},
+                    {fillStyle: 'zigzag', hachureGap: 6, fillWeight: 1.6},
+                    {fillStyle: 'zigzag-line', hachureGap: 7, fillWeight: 1.3},
+                    {fillStyle: 'dashed', hachureGap: 5.5, fillWeight: 1.9},
+                    {fillStyle: 'dots', hachureGap: 8, fillWeight: 2.2}];
+
+  const tighter = (pattern, gap) => pattern.hachureGap ? {...pattern, hachureGap: Math.min(pattern.hachureGap, gap)} : pattern;
+  // The fills of one drawing, here and in static/bubbles.js: roughFills() gives a
+  // picker, and each call to it gives the next fill. The patterns come in a random
+  // order and are taken in turn, so no two neighbours match until every pattern has
+  // been used, each at a slant of its own. `gap` caps the spacing, for a small mark.
+  window.roughFills = () => {
+    const list = PATTERNS.slice();
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    let taken = 0;
+    return (gap = Infinity) => ({hachureAngle: Math.round(Math.random() * 150 - 75),
+                                 ...tighter(list[taken++ % list.length], gap)});
+  };
 
   const css = document.createElement('style');
   css.textContent = `
@@ -80,20 +105,22 @@
     };
     const write = (x, y, text, attrs = {}) => svg.appendChild(node('text', {x, y, 'font-size': 13, ...attrs}, text));
     const late = n => { n.setAttribute('class', 'late'); n.style.setProperty('--d', `${(0.06 * order + 0.3).toFixed(2)}s`); return n; };
-    const scribble = (color, seed, more = {}) => ({roughness: 1.3, bowing: 1.1, stroke: INK, strokeWidth: 1.5,
-      fill: color, fillStyle: 'hachure', fillWeight: 2.1, hachureGap: 4.6, hachureAngle: -41, seed, ...more});
+    // A mark's pen settings: `fill` is one of this drawing's fills (see roughFills).
+    const fill = window.roughFills();
+    const scribble = (color, seed, fill, more = {}) => ({roughness: 1.3, bowing: 1.1, stroke: INK, strokeWidth: 1.5,
+      fill: color, ...fill, seed, ...more});
     // The title, underlined by hand.
     write(2, 20, cut(spec.title, 62), {'font-size': 17, 'font-weight': 700});
     draw(pen.line(2, 28, Math.min(W - 4, 16 + 9.2 * Math.min(62, spec.title.length)), 29,
                   {roughness: 1.6, stroke: ACCENT, strokeWidth: 2.2, seed: 7}));
-    return {svg, pen, draw, wash, write, late, scribble};
+    return {svg, pen, draw, wash, write, late, scribble, fill};
   }
 
-  // A row of little squares saying which colour is which.
-  function legend(s, names, colors, y) {
+  // A row of little squares saying which colour is which, each in its series' fill.
+  function legend(s, names, colors, y, fills) {
     let x = 4;
     names.forEach((label, j) => {
-      s.draw(s.pen.rectangle(x, y - 11, 12, 12, s.scribble(colors[j], 40 + j, {hachureGap: 3, roughness: 1})));
+      s.draw(s.pen.rectangle(x, y - 11, 12, 12, s.scribble(colors[j], 40 + j, tighter(fills[j], 3), {roughness: 1})));
       s.write(x + 18, y, label, {'font-size': 12.5});
       x += 34 + 7.4 * label.length;
     });
@@ -110,7 +137,7 @@
       const color = colorOf(label, i), tip = `${name(label)}: ${exact(v)}`;
       s.write(left - 12, y + 15, cut(name(label), 24), {'text-anchor': 'end', 'font-size': 13.5});
       s.wash(node('rect', {x: left, y, width: w, height: h, rx: 3, fill: color, 'fill-opacity': .32}), tip);
-      s.draw(s.pen.rectangle(left, y, w, h, s.scribble(color, i + 1)), tip);
+      s.draw(s.pen.rectangle(left, y, w, h, s.scribble(color, i + 1, s.fill(4.6))), tip);
       const text = usd(v), tx = left + w + 12;
       s.svg.appendChild(s.late(node('text', {x: tx, y: y + 15, 'font-size': 14, 'font-weight': 700}, text)));
       if (i === biggest && n > 2)
@@ -142,7 +169,8 @@
     const k = spec.series.length, many = k > 1;
     const top = many ? 74 : 52, bottom = top + 168, left = 50;
     const s = sheet(spec, bottom + 28);
-    if (many) legend(s, spec.series.map(x => x.name), SERIES, 50);
+    const fills = spec.series.map(() => s.fill(4.6));   // months of one series share a fill
+    if (many) legend(s, spec.series.map(x => x.name), SERIES, 50, fills);
     const {y, band} = axes(spec, s, top, bottom, left);
     const gap = 3, w = Math.max(4, Math.min(30, (band * 0.74 - gap * (k - 1)) / k));
     const first = spec.series[0].values, peak = first.indexOf(Math.max(...first));
@@ -152,7 +180,7 @@
         const v = Math.max(0, series.values[i]), h = Math.max(2, bottom - y(v)), x = x0 + j * (w + gap);
         const color = many ? SERIES[j % SERIES.length] : (i === peak ? COLORS[0] : COLORS[4]);
         s.wash(node('rect', {x, y: bottom - h, width: w, height: h, rx: 2, fill: color, 'fill-opacity': .32}), tipFor(spec, i));
-        s.draw(s.pen.rectangle(x, bottom - h, w, h, s.scribble(color, i * k + j + 1, {hachureGap: 4})), tipFor(spec, i));
+        s.draw(s.pen.rectangle(x, bottom - h, w, h, s.scribble(color, i * k + j + 1, fills[j])), tipFor(spec, i));
       });
     });
     s.draw(s.pen.line(left - 4, bottom, W, bottom + 1, {roughness: 1.4, stroke: INK, strokeWidth: 1.6, seed: 3}));
@@ -167,7 +195,7 @@
   function lines(spec) {
     const top = 74, bottom = top + 168, left = 50;
     const s = sheet(spec, bottom + 28);
-    legend(s, spec.series.map(x => x.name), SERIES, 50);
+    legend(s, spec.series.map(x => x.name), SERIES, 50, spec.series.map(() => ({fillStyle: 'solid'})));
     const {y, x} = axes(spec, s, top, bottom, left);
     s.draw(s.pen.line(left - 4, bottom, W, bottom + 1, {roughness: 1.4, stroke: INK, strokeWidth: 1.6, seed: 3}));
     spec.series.forEach((series, j) => {
@@ -191,15 +219,15 @@
     let from = -Math.PI / 2;
     spec.labels.forEach((label, i) => {
       const v = values[i], to = from + 2 * Math.PI * v / total, color = colorOf(label, i);
-      const tip = `${name(label)}: ${exact(v)}`;
+      const tip = `${name(label)}: ${exact(v)}`, fill = s.fill(6);
       const [x1, y1] = at(from, R), [x2, y2] = at(to, R);
       s.wash(node('path', {fill: color, 'fill-opacity': .34,
         d: `M${cx},${cy}L${x1},${y1}A${R},${R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${x2},${y2}Z`}), tip);
       s.draw(s.pen.arc(cx, cy, 2 * R, 2 * R, from, to, true,
-                       s.scribble(color, i + 1, {hachureAngle: -41 + 37 * i, hachureGap: 5})), tip);
+                       s.scribble(color, i + 1, fill)), tip);
       // The same part in words: a swatch, the name, the amount and its share.
       const y = cy - n * row / 2 + i * row + 18, x = 2 * R + 52;
-      s.draw(s.pen.rectangle(x, y - 12, 13, 13, s.scribble(color, i + 1, {hachureGap: 3, roughness: 1})));
+      s.draw(s.pen.rectangle(x, y - 12, 13, 13, s.scribble(color, i + 1, tighter(fill, 3), {roughness: 1})));
       s.write(x + 22, y, cut(name(label), 26), {'font-size': 13.5});
       s.write(W - 50, y, usd(v), {'text-anchor': 'end', 'font-size': 14, 'font-weight': 700});
       s.write(W, y, `${Math.round(100 * v / total)}%`, {'text-anchor': 'end', 'font-size': 12.5, fill: FAINT});

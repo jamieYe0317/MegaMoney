@@ -464,7 +464,7 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
             return PROVIDERS[provider][3].Chat(model, system_prompt, [], [], prompt).step(allow_tools=False)[0]
         drawn = illustrate.illustrate(message, reply, looked, ask, marks, ledger.logos(corrected))
         if drawn["charts"]:
-            charts = drawn["charts"]
+            charts, reply = drawn["charts"], drawn["reply"]
             used.append({"tool": "illustrate", "args": {}, "summary": drawn["summary"]})
             emit({"type": "tool", **used[-1]})
     return {"reply": reply, "tools": used, "model": model, "memories": recalled, "checks": checks,

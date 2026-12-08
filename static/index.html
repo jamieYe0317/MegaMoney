@@ -589,11 +589,32 @@ function addMessage(role, text, tools, model, memories, checks, charts) {
   return message;
 }
 
-// The reply with its charts between the paragraphs, and nothing else: the
-// lookups and checks behind it are listed in the Activity tab. A chart's
-// "after" is where it goes in the text (an offset); one without it goes last.
+// The steps behind an answer, in order: what was recalled, each lookup, each check.
+function stepNodes(tools, memories, checks) {
+  return [...(memories?.length ? [recallStep(memories)] : []), ...(tools || []), ...(checks || [])].map(stepNode);
+}
+
+// One line above an answer that says how many steps it took and opens to list
+// them (the same rows the Activity tab shows). Nothing for an answer with no steps.
+function workedLine(tools, memories, checks) {
+  const rows = stepNodes(tools, memories, checks);
+  if (!rows.length) return null;
+  const failed = rows.filter(r => r.classList.contains('failed')).length;
+  const flagged = rows.filter(r => r.classList.contains('flagged')).length;
+  const notes = [failed && `${failed} failed`, flagged && `${flagged} flagged`].filter(Boolean).join(', ');
+  const box = el('details', 'worked');
+  box.appendChild(el('summary', '', `Took ${rows.length} ${rows.length === 1 ? 'step' : 'steps'}${notes ? ` (${notes})` : ''}`));
+  box.appendChild(el('ul', 'steps')).append(...rows);
+  return box;
+}
+
+// The reply with its charts between the paragraphs, under one line that opens
+// the steps behind it (they are also in the Activity tab). A chart's "after"
+// is where it goes in the text (an offset); one without it goes last.
 function fillMessage(message, text, tools, model, memories, checks, charts) {
   message.textContent = '';
+  const worked = workedLine(tools, memories, checks);
+  if (worked) message.appendChild(worked);
   const placed = (charts || []).map(spec => ({spec, at: Math.min(spec.after ?? text.length, text.length)}))
     .sort((a, b) => a.at - b.at);
   let from = 0;
@@ -607,18 +628,30 @@ function fillMessage(message, text, tools, model, memories, checks, charts) {
   message.append(text.slice(from).trim());
 }
 
-// While the agent works: a chain of what it has done, each step in two or
-// three words, and what it is doing now. The answer replaces it.
+// While the agent works: a list of what it has done, one step a line in two or
+// three words, and under them what it is doing now. When the answer arrives the
+// list folds into one line above it, which opens the steps again.
 function showWorking(reply, steps) {
   reply.textContent = '';
-  const chain = reply.appendChild(el('div', 'chain')), done = [];
+  const chain = reply.appendChild(el('ul', 'chain')), done = [];
   for (const t of steps) {
     const name = t.tool === 'check' ? 'Checked the answer' : TOOL_NAMES[t.tool] || t.tool;
     if (done.at(-1)?.name === name) done.at(-1).times++; else done.push({name, times: 1});
   }
-  for (const {name, times} of done) chain.appendChild(el('span', '', times > 1 ? `${name} ×${times}` : name));
-  chain.appendChild(el('span', 'now', steps.length ? 'Writing the answer' : 'Reading your ledger'));
+  for (const {name, times} of done) chain.appendChild(el('li', '', times > 1 ? `${name} ×${times}` : name));
+  chain.appendChild(el('li', 'now')).appendChild(el('span', '', steps.length ? 'Writing the answer' : 'Reading your ledger'));
   $('log').scrollTop = $('log').scrollHeight;
+}
+// Fill a reply that was showing its working: the list folds shut under its summary line.
+function finishWorking(reply, fill) {
+  const chain = reply.querySelector('.chain'), height = chain?.offsetHeight;
+  fill();
+  if (!chain || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  chain.style.setProperty('--h', `${height}px`);
+  chain.classList.add('closing');
+  chain.addEventListener('animationend', () => chain.remove(), {once: true});
+  const worked = reply.querySelector('.worked');
+  if (worked) worked.after(chain); else reply.prepend(chain);
 }
 
 // Set while an answer is coming: calling it stops the answer. The send button
@@ -634,7 +667,9 @@ function fillQuestion(text) {
   $('question').value = text; $('question').oninput(); $('question').focus();
 }
 
-function ask(text) {
+// `typed` marks a question that came from the box, as opposed to a click on a
+// chip, a bubble or a row.
+function ask(text, typed) {
   const message = text.trim();
   if (!message || stopAsking) return;
   $('question').value = ''; $('question').style.height = 'auto';
@@ -647,7 +682,8 @@ function ask(text) {
   const connection = new AbortController();
   let stopped = false;
   // Stop: tell the server (it saves nothing of a stopped answer), drop the
-  // connection, and hand the question back to be changed or asked again.
+  // connection, and hand a typed question back to be changed or asked again.
+  // A clicked one is not put in the box: its chip, bubble or row is still there to click.
   setAsking(() => { stopped = true; connection.abort(); api('/api/chat/stop', {}).catch(() => {}); });
   notice('');
   (async () => {
@@ -662,7 +698,8 @@ function ask(text) {
         }
         else if (event.type === 'done') {
           finished = true;
-          fillMessage(reply, event.reply, event.tools, event.model, event.memories, event.checks, event.charts);
+          finishWorking(reply, () => fillMessage(reply, event.reply, event.tools, event.model, event.memories,
+                                                 event.checks, event.charts));
           endActivity(entry, event.tools, event.memories, event.checks);
           if (event.tools.some(t => MEMORY_CHANGES.has(t.tool))) loadDashboard();
           const index = chatLog.length;
@@ -679,7 +716,7 @@ function ask(text) {
       if (!finished) throw new Error('The connection closed before an answer arrived. Try again.');
     } catch (error) {
       reply.remove(); entry.remove(); updateActivityCount();
-      if (stopped) { showChat(chatLog); fillQuestion(message); }
+      if (stopped) { showChat(chatLog); if (typed) fillQuestion(message); }
       else notice(error.message);
     } finally { setAsking(null); }
     $('log').scrollTop = $('log').scrollHeight;
@@ -702,12 +739,12 @@ function showModels(models) {
 }
 $('model').onchange = () => localStorage.setItem('megamoney-model', $('model').value);
 
-$('ask').onsubmit = event => { event.preventDefault(); ask($('question').value); };
+$('ask').onsubmit = event => { event.preventDefault(); ask($('question').value, true); };
 // While an answer is coming the button stops it. This is on the click, not the
 // submit: an empty box fails the form's check, so no submit would ever fire.
 $('send').onclick = event => { if (stopAsking) { event.preventDefault(); stopAsking(); } };
 $('question').onkeydown = event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); ask($('question').value); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); ask($('question').value, true); }
 };
 $('question').oninput = () => {
   $('question').style.height = 'auto';
@@ -749,10 +786,10 @@ function jumpTo(bubble) {
 function finishEntry(li, tools, memories, checks) {
   const list = li.querySelector('.steps');
   list.innerHTML = '';
-  if (memories?.length) list.appendChild(stepNode(recallStep(memories)));
-  for (const t of tools) list.appendChild(stepNode(t));
-  if (!tools.length && !memories?.length) list.appendChild(el('li', 'none-step', 'Answered without a lookup.'));
-  for (const c of checks || []) list.appendChild(stepNode(c));
+  const lookups = stepNodes(tools, memories);
+  list.append(...lookups);
+  if (!lookups.length) list.appendChild(el('li', 'none-step', 'Answered without a lookup.'));
+  list.append(...stepNodes([], [], checks));
 }
 
 function startActivity(question) {
@@ -1078,7 +1115,8 @@ function drawSpent(spec) {
   const key = JSON.stringify(spec || null);
   if (key === spentDrawn) return;
   spentDrawn = key;
-  const chart = spec && window.bubbleChart?.(spec, {bare: true, float: true, fill: true});
+  const chart = spec && window.bubbleChart?.(spec, {bare: true, float: true, fill: true,
+    onPick: label => ask(`What did I spend at ${label} in the last 30 days?`)});
   $('spent').hidden = !chart;
   $('spent-chart').replaceChildren(...(chart ? [chart] : []));
 }
