@@ -2,7 +2,17 @@
 
 Log in, connect your bank through Plaid, then ask a read-only chat agent about your money.
 
-It answers questions ("what am I paying for every month?", "is there any money I could
+The first thing you see after connecting is an opening report: five cards, read at your
+own pace, covering what came in against what went out, where it went, what repeats every
+month and what your costliest habit is, each with a few of the charges behind it. It ends
+with budgets and goals worked out from those figures; picking one saves a real budget or
+goal and opens the chat with the first question already typed. Every figure in the report
+is computed in `src/report.py` from the same tools the agent calls. The model is asked one
+thing only, in the background, and can be skipped entirely: which of the plans to put
+first, and a sentence on why. Anything it writes is checked against the figures it was
+shown, and anything that fails falls back to the wording in the code.
+
+Then it answers questions ("what am I paying for every month?", "is there any money I could
 get back?"), keeps what you tell it between chats, plans ahead with budgets, goals,
 upcoming bills, what-ifs, cash flow, net worth and loan payoff, and draws charts. It
 cannot move money: no tool can act at the bank, and the only tools that write save
@@ -112,8 +122,11 @@ harness scripts those replies with a fake model and checks what the agent does.
 | `src/planning.py` | Budgets, goals, upcoming bills, what-ifs, cash flow, net worth, payoff, charts |
 | `src/memory.py` | Corrections and notes, and how they are retrieved |
 | `src/guardrails.py` | The checks on input, tool calls and output |
+| `src/report.py` | The opening report: its findings, the plans it offers, and the one call that orders them |
 | `src/plaid.py`, `src/llm/` | The two outside services: the bank and the model |
-| `static/index.html` | The whole front end |
+| `static/index.html` | The page: chat, the side panel and the charts |
+| `static/style.css` | The design tokens (type, colour, depth, motion) and everything built on them |
+| `static/report.js`, `static/report.css` | The opening report's stepper |
 | `design/` | The design document, its diagrams and the demo script |
 
 The design document is `design/design-doc.tex`, with `design/design-doc.pdf` committed

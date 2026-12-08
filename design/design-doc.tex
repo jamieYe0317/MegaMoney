@@ -312,7 +312,10 @@ real log of tool calls and guardrail checks for every turn. \emph{Memory} lists
 corrections and notes with an explanation of what each kind does, and lets the
 user add or delete one. Under each reply, the lookup steps appear live as they
 run. Charts come with a ``Show as table'' disclosure so the exact numbers are
-readable. Suggestion chips on the empty state show what to ask.
+readable. Suggestion chips on the empty state show what to ask. The type scale,
+palette, depth and motion durations are design tokens in
+\code{static/style.css}, so the page and the opening report below are the same
+piece of design rather than two.
 
 \subsubsection{Why} The project asks for a way to track the agent's progress
 and state. Rather than a progress bar, we show the state itself: what it
@@ -322,6 +325,61 @@ looked at, what it remembers, and what it computes about you.
 easier and added a build step and a dependency tree to a project that has to be
 easy to run from a zip. The panel is dense, and on a narrow screen it has to be
 closed; it is the part of the app most in need of a second pass.
+
+\subsection{The opening report}
+\label{sec:report}
+
+\subsubsection{What} The first thing a user sees after linking a bank, while
+the history is still streaming in from Plaid. It is a stepper of five cards,
+advanced by the reader and by nothing else. Four are findings --- what came in
+against what went out, where it went, what repeats every month, and the habit
+that costs the most --- and the fifth offers plans. A finding is a title, one
+figure, one sentence, and then either a chart or four of the charges the figure
+was added up from, with the remainder stated (``and 204 more'') so what is on
+screen and what was counted always agree. Where two figures belong together,
+they share a card: a subscription price rise is shown beside the subscriptions
+it is hiding in, and recoverable fees beside the habit they came out of.
+
+Every figure is computed in \code{src/report.py} by the same functions the
+chat tools call --- \code{planning.cash\_flow}, \code{ledger.spending\_summary},
+\code{ledger.recurring\_charges}, \code{planning.spending\_habits},
+\code{ledger.find\_leaks} --- so a number in the report and the same number in
+an answer come out of one place. A finding whose data does not support it is
+dropped rather than shown as a zero.
+
+The last card offers at most five plans: monthly budgets, savings goals, and
+one question to put to the agent. Each is exactly the arguments
+\code{planning.set\_budget} or \code{set\_goal} will be given, so accepting one
+is a hand-off with nothing re-derived in between; the plans then appear in the
+panel, and the chat opens with a first question already typed. One model call
+happens in the background, and only one: it is given the findings and the plans
+and asked to put them in order and write a sentence on each. It cannot add a
+plan, change a limit or introduce a figure. Its sentences go through the same
+provenance checks as a chat answer (\code{guardrails.unsupported\_amounts},
+\code{unsupported\_dates}, \code{check\_reply}), and every failure path --- no
+key, bad JSON, a rate limit, an invented number --- falls back to the order and
+the wording computed in code.
+
+\subsubsection{Why} Two problems meet here. Plaid takes about thirty seconds to
+stream a year of history, and an empty chat box is the hardest question in the
+app: a user who has just connected a bank does not know what this thing can be
+asked. The report fills the wait with the answer to the question they would
+have asked first, and teaches the vocabulary of their own data --- their
+merchants, their categories, their figures --- which is what the following
+questions are made of. Computing all of it in code means the first thing the
+app ever says cannot be a hallucination, and the one model call is confined to
+a judgement (which of these matters most to you) rather than a fact.
+
+\subsubsection{Alternatives and limits} The obvious alternative was to hand a
+model the ledger and ask for a summary. That is less code and no fewer words on
+screen, but none of it is checkable, and the figures would disagree with the
+panel. The other alternative was the year-in-review montage, timed slides and
+superlatives; we built the stepper instead, because a montage reads as
+entertainment and these numbers are somebody's rent. The limits are real: a
+thin ledger gives a thin report, since findings drop out rather than pad; the
+ranking call adds a few seconds and is simply skipped when no key is set; and
+the report is shown once, with a replay in the menu, so it cannot become the
+thing the user has to click past every visit.
 
 \subsection{Guardrails}
 
