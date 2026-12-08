@@ -207,6 +207,14 @@ def test_recommend_falls_back_to_the_computed_order_with_no_model(client, today,
     assert ranked["ranked_by"] == "" and ranked["suggestions"]
 
 
+def test_the_page_and_the_files_it_asks_for_are_all_served(client):
+    page = client.get("/").text
+    for asset in ("/static/style.css", "/static/report.css", "/static/report.js"):
+        assert asset in page, f"{asset} is on disk but the page never asks for it"
+        served = client.get(asset)
+        assert served.status_code == 200 and served.content
+
+
 def test_memory_notes_can_be_added_and_deleted(client, today):
     link_bank(today)
     d = client.post("/api/memory/add", json={"text": "Saving for a trip in June."}).json()

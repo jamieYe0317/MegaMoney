@@ -56,7 +56,7 @@
   <header>
     <h1>MegaMoney · final project checklist</h1>
     <p>Every requirement on <a href="https://designing-agents.github.io/project.html">the course project page</a>, checked against
-      <code>main</code> on Dec 6, 2026, after PR #1 and PR #2 merged. Tick boxes as you finish things; ticks are saved in this browser.</p>
+      <code>main</code> on Dec 7, 2026, after the opening-report work merged. Tick boxes as you finish things; ticks are saved in this browser.</p>
   </header>
 
   <div class="dates" id="dates"></div>
@@ -103,13 +103,13 @@ const SECTIONS = [
     {id: 'c-flow', what: 'Robust system design: input → routing → memory → tools → termination', status: 'done',
      note: '<code>agent.respond</code>: input check, context, tool loop (max 8 calls, repeat calls blocked), output check with one revision.'},
     {id: 'c-front', what: 'Front end: chat + ways to track progress and state, usable without instructions', status: 'done',
-     note: 'Chat with live lookup steps, Overview (bills, last 7 days, budgets, goals, charts), Activity log, Memory tab, suggestion chips.',
+     note: 'An opening report after the bank is linked (five cards, computed in <code>src/report.py</code>, ending in budgets and goals that save for real), then chat with live lookup steps, Overview (bills, last 7 days, budgets, goals, charts), Activity log, Memory tab. Built on design tokens in <code>static/style.css</code>.',
      left: 'Try it on someone who has never seen it before the demo.'},
     {id: 'c-guard', what: 'Guardrails and exception handling at every stage (input, tool calls, output)', status: 'done',
      note: 'Input: card/SSN redaction, injection and act-at-bank refusals. Tools: argument schema checks, save limits. Output: every dollar amount and every YYYY-MM-DD date traced to data, false "saved" claims, empty/cut-off replies, prompt leaks.'},
     {id: 'c-eval', what: 'Evaluation framework: intended tasks + edge, failure and adversarial cases', status: 'done',
      note: 'One live suite: <code>evals/</code> (61 questions, including the broken-tool, empty-bank and injection cases ported from the old <code>eval/</code> runner), ' +
-           '<code>evals/harness.py</code> (5/5) and <code>tests/</code> (129 passing). <code>eval/fixture.py</code> is now only the test customer.'},
+           '<code>evals/harness.py</code> (5/5) and <code>tests/</code> (187 passing, including <code>tests/test_report.py</code>). The fixture customer now lives with the tests, at <code>tests/fixture.py</code>.'},
   ]},
   {title: 'Part 2 · Deliverables', pts: 'Due Mon Dec 14, 11:59 PM ET, on Gradescope', sub: 'Code zip + README, and a design document PDF.', items: [
     {group: 'Code'},
@@ -126,9 +126,11 @@ const SECTIONS = [
     {id: 'dd-memory', what: 'Component: memory and retrieval (what, why, alternatives / limits)', status: 'done', note: 'Section 3.2: corrections vs notes, and why word overlap instead of embeddings.'},
     {id: 'dd-tools', what: 'Component: the tools (what, why, alternatives / limits)', status: 'done', note: 'Section 3.3: all 19, grouped, and why not one SQL tool.'},
     {id: 'dd-flow', what: 'Component: system design (what, why, alternatives / limits)', status: 'done', note: 'Section 3.4: the bounds on the loop and why not a planner.'},
-    {id: 'dd-front', what: 'Component: front end (what, why, alternatives / limits)', status: 'done', note: 'Section 3.5: the three tabs and the live steps.'},
-    {id: 'dd-guard', what: 'Component: guardrails (what, why, alternatives / limits)', status: 'done', note: 'Section 3.6: all three stages, and what provenance checking cannot catch.'},
-    {id: 'dd-eval', what: 'Component: evaluation (what, why, alternatives / limits)', status: 'done', note: 'Section 3.7: the three layers, and why coded checks rather than an LLM judge.'},
+    {id: 'dd-front', what: 'Component: front end (what, why, alternatives / limits)', status: 'done', note: 'Section 3.5: the three tabs, the live steps and the design tokens.'},
+    {id: 'dd-report', what: 'Component: the opening report (what, why, alternatives / limits)', status: 'done', suggestion: true,
+     note: 'Section 3.6: the five cards, the figures computed in code, the single ranking call and what it is not allowed to do.'},
+    {id: 'dd-guard', what: 'Component: guardrails (what, why, alternatives / limits)', status: 'done', note: 'Section 3.7: all three stages, and what provenance checking cannot catch.'},
+    {id: 'dd-eval', what: 'Component: evaluation (what, why, alternatives / limits)', status: 'done', note: 'Section 3.8: the three layers, and why coded checks rather than an LLM judge.'},
     {id: 'dd-flowgraph', what: 'Diagram 1: system flow graph', status: 'done',
      note: 'Figure 1 of the PDF, from <code>design/make_diagrams.py</code>: inputs, decisions, memory, tool calls, guardrails and all 7 ways a turn ends.'},
     {id: 'dd-threat', what: 'Diagram 2: threat model', status: 'done',
