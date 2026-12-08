@@ -179,6 +179,7 @@
 </div>
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script src="/static/vendor/rough.js"></script>
 <script src="/static/report.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -339,6 +340,30 @@ function niceStep(x) {
   return [1, 2, 2.5, 5, 10].map(m => m * pow).find(v => v >= x);
 }
 
+// ---- Hand-drawn marks -------------------------------------------------------
+// rough.js (static/vendor/rough.js), with the settings roughViz uses, applied
+// to our own charts so that grouped bars, the hover readout and the table of
+// exact numbers all keep working. The axes stay straight, which is roughViz's
+// axisRoughness: 0. Our own colours are unchanged.
+const SKETCH = {roughness: 0.5, strokeWidth: 2, innerStrokeWidth: 1, fillWeight: 2.6,
+                fillStyle: 'solid', stroke: 'var(--ink)'};
+
+// A bar, drawn twice the way roughViz draws one: the fill with a light inner
+// line, then the outline over it. `seed` keeps a bar the same shape every time
+// it is redrawn, so paging back through the report does not reshuffle it.
+function mark(d, fill, seed) {
+  const pen = window.rough?.svg(document.documentElement);
+  if (!pen) return svg('path', {class: 'mark', d, fill});   // no library: a plain bar
+  const g = svg('g', {class: 'mark'});
+  const common = {roughness: SKETCH.roughness, fillStyle: SKETCH.fillStyle,
+                  fillWeight: SKETCH.fillWeight, seed: seed + 1};
+  g.appendChild(pen.path(d, {...common, fill, stroke: SKETCH.stroke,
+                             strokeWidth: SKETCH.innerStrokeWidth}));
+  g.appendChild(pen.path(d, {...common, fill: 'none', stroke: SKETCH.stroke,
+                             strokeWidth: SKETCH.strokeWidth}));
+  return g;
+}
+
 // A bar with a 4px rounded data end and a square base.
 function barPath(x, y, w, h, up) {
   const r = Math.min(4, w / 2, Math.abs(h));
@@ -367,8 +392,8 @@ function columns(spec, compact) {
     const x0 = L + band * i + (band - (w * k + gap * (k - 1))) / 2;
     spec.series.forEach((s, j) => {
       const v = Math.max(0, s.values[i]);
-      g.appendChild(svg('path', {class: 'mark', d: barPath(x0 + j * (w + gap), y(v), w, y(0) - y(v), true),
-                                 fill: SERIES[j] || SERIES[0]}));
+      g.appendChild(mark(barPath(x0 + j * (w + gap), y(v), w, y(0) - y(v), true),
+                         SERIES[j] || SERIES[0], i * k + j));
     });
     if (i % every === 0 || i === n - 1)
       root.appendChild(svg('text', {x: L + band * (i + .5), y: H - 6, 'text-anchor': 'middle'}, axisLabel(label)));
@@ -389,8 +414,8 @@ function rowsChart(spec, compact) {
     const v = values[i], g = root.appendChild(svg('g', {})), top = i * R + 5, h = R - 10;
     const name = axisLabel(label);
     g.appendChild(svg('text', {x: 0, y: top + h - 2}, name.length > (compact ? 17 : 26) ? name.slice(0, compact ? 16 : 25) + '…' : name));
-    g.appendChild(svg('path', {class: 'mark', d: barPath(x(0), top, Math.max(1, Math.abs(x(v) - x(0))) * Math.sign(v || 1), h, false),
-                               fill: v < 0 ? SERIES[1] : SERIES[0]}));
+    g.appendChild(mark(barPath(x(0), top, Math.max(1, Math.abs(x(v) - x(0))) * Math.sign(v || 1), h, false),
+                       v < 0 ? SERIES[1] : SERIES[0], i));
     const end = Math.max(x(0), x(v));
     g.appendChild(svg('text', {class: 'value', x: (v < 0 ? x(0) : end) + 6, y: top + h - 2}, short(v)));
     const hit = g.appendChild(svg('rect', {class: 'hit', x: 0, y: i * R, width: W, height: R}));

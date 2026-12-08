@@ -127,6 +127,7 @@ harness scripts those replies with a fake model and checks what the agent does.
 | `static/index.html` | The page: chat, the side panel and the charts |
 | `static/style.css` | The design tokens (type, colour, depth, motion) and everything built on them |
 | `static/report.js`, `static/report.css` | The opening report's stepper |
+| `static/vendor/rough.js` | The only front-end dependency: 27KB of hand-drawn SVG strokes (MIT), vendored so the app still works offline |
 | `design/` | The design document, its diagrams and the demo script |
 
 The design document is `design/design-doc.tex`, with `design/design-doc.pdf` committed

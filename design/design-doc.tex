@@ -312,7 +312,10 @@ real log of tool calls and guardrail checks for every turn. \emph{Memory} lists
 corrections and notes with an explanation of what each kind does, and lets the
 user add or delete one. Under each reply, the lookup steps appear live as they
 run. Charts come with a ``Show as table'' disclosure so the exact numbers are
-readable. Suggestion chips on the empty state show what to ask. The type scale,
+readable, and their bars are drawn in a hand-sketched stroke by
+\code{rough.js}, vendored at \code{static/vendor/rough.js} (27\,KB, MIT, no
+dependencies of its own) so that the page still works from a zip with no
+network. Suggestion chips on the empty state show what to ask. The type scale,
 palette, depth and motion durations are design tokens in
 \code{static/style.css}, so the page and the opening report below are the same
 piece of design rather than two.
@@ -323,7 +326,11 @@ looked at, what it remembers, and what it computes about you.
 
 \subsubsection{Alternatives and limits} A framework would have made the charts
 easier and added a build step and a dependency tree to a project that has to be
-easy to run from a zip. The panel is dense, and on a narrow screen it has to be
+easy to run from a zip. For the sketched look we considered \code{roughViz},
+which draws exactly this; it pulls in nine \code{d3} packages, and its chart
+types cover neither the grouped two-series bars nor the progress meters we
+need, so we kept our own chart code and gave its shapes to \code{rough.js},
+which is what \code{roughViz} itself draws with. The panel is dense, and on a narrow screen it has to be
 closed; it is the part of the app most in need of a second pass.
 
 \subsection{The opening report}

@@ -209,7 +209,8 @@ def test_recommend_falls_back_to_the_computed_order_with_no_model(client, today,
 
 def test_the_page_and_the_files_it_asks_for_are_all_served(client):
     page = client.get("/").text
-    for asset in ("/static/style.css", "/static/report.css", "/static/report.js"):
+    for asset in ("/static/style.css", "/static/report.css", "/static/report.js",
+                  "/static/vendor/rough.js"):
         assert asset in page, f"{asset} is on disk but the page never asks for it"
         served = client.get(asset)
         assert served.status_code == 200 and served.content
