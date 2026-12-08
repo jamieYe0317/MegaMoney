@@ -150,6 +150,19 @@ def check_memory_text(text: str) -> str | None:
     return None
 
 
+def unstated_cover(args: dict, message: str) -> str | None:
+    """Why a reimbursement may not be saved, or None. How much is paid back
+    changes what MegaMoney calls a bad habit, so the number has to be one the
+    user wrote in this message, not one the model inferred."""
+    said = {round(n, 2) for n in known_numbers(message)}
+    for key in ("covers_per_week", "covers_monthly_amount"):
+        value = args.get(key)
+        if value not in (None, "", 0) and round(abs(float(value)), 2) not in said:
+            return (f"{key} {value:g} is not a number the user wrote in this message. Ask the user how "
+                    "much is paid back, or save the fact without a cover.")
+    return None
+
+
 # ---- Output ------------------------------------------------------------------
 
 _AMOUNT = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?")
