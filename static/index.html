@@ -179,36 +179,6 @@
     <section id="settings" hidden aria-labelledby="settings-title">
       <div class="settings-col">
         <h2 id="settings-title">Settings</h2>
-        <h3 class="settings-section">Email alerts</h3>
-        <p class="settings-intro">MegaMoney checks your accounts <span id="alert-every">every hour</span> and emails you
-          when something needs a look. Each alert is sent once. Emails hold summary figures only, never account numbers.</p>
-        <p class="settings-intro alert-warn" id="alert-mail-off" hidden>Email isn't set up on this server yet, so alerts
-          are only listed below. Fill in the SMTP settings in <code>.env</code> to send them.</p>
-
-        <div class="card">
-          <form id="alert-form" class="set-form">
-            <input id="alert-email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com"
-                   aria-label="Email address">
-            <label class="alert-switch"><input type="checkbox" id="alert-on"> <b>Send me email alerts</b></label>
-            <ul class="alert-kinds">
-              <li><label><input type="checkbox" data-kind="budget"> A budget is close to its limit, on pace to go over, or over</label></li>
-              <li><label><input type="checkbox" data-kind="money_in"> Money comes in of at least</label>
-                <input type="number" min="0" step="any" id="alert-money_in" aria-label="Smallest deposit to email about"></li>
-              <li><label><input type="checkbox" data-kind="large_charge"> A single charge of at least</label>
-                <input type="number" min="0" step="any" id="alert-large_charge" aria-label="Smallest charge to email about"></li>
-              <li><label><input type="checkbox" data-kind="low_balance"> A checking or savings account drops below</label>
-                <input type="number" min="0" step="any" id="alert-low_balance" aria-label="Balance to email about"></li>
-              <li><label><input type="checkbox" data-kind="leads"> A bank fee, a charge that looks doubled, or a subscription price rise</label></li>
-            </ul>
-            <div class="set-actions">
-              <button type="button" class="ghost small" id="alert-test">Send a test email</button>
-              <button type="button" class="ghost small" id="alert-check">Check now</button>
-              <button type="submit" class="primary small" id="alert-save">Save</button>
-            </div>
-          </form>
-        </div>
-        <div class="card"><h3>Recent alerts</h3><ul class="rows set-list" id="alert-history"></ul></div>
-
         <h3 class="settings-section">Long-term memory</h3>
         <p class="settings-intro">What MegaMoney keeps between conversations. Your <b>profile</b> is read in every
           conversation. <b>Notes</b> are used when a question is about them. <b>Corrections</b> change how your
@@ -826,7 +796,7 @@ const chatShown = () => inDash() && !narrow() && !document.querySelector('.layou
 const showPanel = open => setView(open ? 'dash' : 'chat');
 $('panel-toggle').onclick = () =>
   setView(document.querySelector('.layout').classList.contains('settings') || inDash() ? 'chat' : 'dash');
-$('open-settings').onclick = () => { setView('settings'); loadAlerts(); };
+$('open-settings').onclick = () => setView('settings');
 $('chat-toggle').onclick = () =>
   setView('dash', document.querySelector('.layout').classList.contains('chat-hidden'));
 setView(localStorage.getItem('megamoney-view') === 'dash' ? 'dash' : 'chat');
@@ -1086,64 +1056,6 @@ $('disconnect').onclick = () => {
   if (confirm('Disconnect the bank and delete its data and this chat?'))
     run($('disconnect'), async () => { await api('/api/plaid/disconnect', {}); await refresh(); });
 };
-
-// ---- Settings: email alerts ----
-const ALERT_KINDS = ['budget', 'money_in', 'large_charge', 'low_balance', 'leads'];
-const ALERT_AMOUNTS = ['money_in', 'large_charge', 'low_balance'];
-
-function showAlerts(a) {
-  $('alert-email').value = a.email;
-  $('alert-on').checked = a.on;
-  for (const kind of ALERT_KINDS) document.querySelector(`[data-kind="${kind}"]`).checked = a.kinds[kind];
-  for (const name of ALERT_AMOUNTS) $(`alert-${name}`).value = a[name];
-  $('alert-mail-off').hidden = a.mail_ready;
-  const m = a.every_minutes;
-  $('alert-every').textContent = !m ? 'when you press Sync now'
-    : m === 60 ? 'every hour' : m % 60 ? `every ${m} minutes` : `every ${m / 60} hours`;
-  $('alert-history').replaceChildren(...a.history.map(h => {
-    const li = el('li', 'set-row');
-    const left = li.appendChild(el('span', 'name', h.subject.replace(/^MegaMoney: /, '')));
-    left.appendChild(el('span', 'detail', `${clock(h.at)} · ${h.delivered ? 'Emailed' : `Not emailed: ${h.error}`}`));
-    for (const item of h.items.length > 1 ? h.items : []) left.appendChild(el('span', 'detail', `· ${item.title}`));
-    li.title = h.items.map(i => i.detail).join('\n');
-    return li;
-  }));
-  if (!a.history.length) $('alert-history').appendChild(el('li', 'none',
-    a.on ? 'Nothing yet. Alerts appear here as they are sent.' : 'Turn alerts on to start.'));
-}
-
-async function loadAlerts() {
-  try { showAlerts(await api('/api/alerts')); } catch (error) { notice(error.message); }
-}
-
-function readAlerts() {
-  const body = {email: $('alert-email').value.trim(), on: $('alert-on').checked, kinds: {}};
-  for (const kind of ALERT_KINDS) body.kinds[kind] = document.querySelector(`[data-kind="${kind}"]`).checked;
-  for (const name of ALERT_AMOUNTS) {
-    const value = Number($(`alert-${name}`).value);
-    if (!(value >= 0)) throw new Error('Amounts must be $0 or more.');
-    body[name] = value;
-  }
-  return body;
-}
-
-$('alert-form').onsubmit = event => {
-  event.preventDefault();
-  run($('alert-save'), async () => { showAlerts(await api('/api/alerts', readAlerts())); notice('Alert settings saved.', true); });
-};
-$('alert-test').onclick = () => run($('alert-test'), async () => {
-  showAlerts(await api('/api/alerts', readAlerts()));
-  const r = await api('/api/alerts/test', {});
-  notice(`Test email sent to ${r.sent_to}.`, true);
-});
-$('alert-check').onclick = () => run($('alert-check'), async () => {
-  showAlerts(await api('/api/alerts', readAlerts()));
-  const r = await api('/api/alerts/check', {});
-  showAlerts(r);
-  notice(!r.found ? 'Nothing new to tell you about.'
-    : r.error ? `Found ${r.found} alert${r.found === 1 ? '' : 's'}, but the email failed: ${r.error}`
-    : `Emailed ${r.found} alert${r.found === 1 ? '' : 's'}.`, !r.error);
-});
 
 // ---- Settings: long-term memory ----
 let habitNames = [];
