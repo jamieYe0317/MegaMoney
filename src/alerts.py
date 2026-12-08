@@ -5,7 +5,8 @@ model writes any of it. Each alert has a key, and a key is sent once, so the
 same budget warning or the same deposit is never mailed twice.
 
 Kinds of alert (each can be turned off in Settings):
-    budget       a budget is close to its limit, on pace to go over, or over
+    budget       a budget is close to its limit, on pace to go over, or over, because of
+                 spending after the budget was set or last changed
     money_in     a deposit at or above a set amount (pay, money from a person)
     large_charge a single charge at or above a set amount
     low_balance  a checking or savings account below a set amount
@@ -14,8 +15,10 @@ Kinds of alert (each can be turned off in Settings):
 Emails carry summary figures only: no account numbers, no full transaction lists.
 """
 
+import hashlib
 import re
-from datetime import date, timedelta
+import secrets
+from datetime import date, datetime, timedelta
 
 from . import ledger, planning
 
@@ -28,6 +31,8 @@ LOOKBACK_DAYS = 7
 KEEP_SENT_DAYS = 120
 HISTORY = 20
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+# An address is used only once the user has typed in a code sent to it.
+CODE_MINUTES, CODE_TRIES, RESEND_SECONDS = 10, 5, 30
 
 
 def settings(user: dict) -> dict:
@@ -40,18 +45,19 @@ def settings(user: dict) -> dict:
 
 def public(user: dict) -> dict:
     saved = user.get("alerts") or {}
-    return {**settings(user), "since": saved.get("since"), "history": saved.get("history", [])}
+    pending = saved.get("pending")
+    return {**settings(user), "since": saved.get("since"), "history": saved.get("history", []),
+            "pending": pending and {"email": pending["email"], "expires": pending["expires"],
+                                    "sent_at": pending["sent_at"]}}
 
 
 def update(user: dict, changes: dict, today: date) -> dict:
-    """Save new settings. Returns {"error": ...} when something is not valid."""
+    """Save new settings. The address is not set here: it is set by verify().
+    Returns {"error": ...} when something is not valid."""
     current = settings(user)
-    email = str(changes.get("email", current["email"]) or "").strip()
-    if email and (len(email) > 254 or not EMAIL.fullmatch(email)):
-        return {"error": "That email address does not look right."}
     on = bool(changes.get("on", current["on"]))
-    if on and not email:
-        return {"error": "Enter an email address to turn alerts on."}
+    if on and not current["email"]:
+        return {"error": "Verify your email address to turn alerts on."}
     kinds = {k: bool((changes.get("kinds") or {}).get(k, current["kinds"][k])) for k in KINDS}
     amounts = {}
     for name in ("large_charge", "money_in", "low_balance"):
@@ -66,8 +72,76 @@ def update(user: dict, changes: dict, today: date) -> dict:
     # Alerts start from the day they are turned on: nothing older is sent.
     if on and not current["on"]:
         saved["since"] = today.isoformat()
-    saved.update(email=email, on=on, kinds=kinds, **amounts)
+    saved.update(on=on, kinds=kinds, **amounts)
     return {"saved": True}
+
+
+# ---- Verifying the address -------------------------------------------------------
+
+def _digest(salt: str, code: str) -> str:
+    return hashlib.sha256(f"{salt}:{code}".encode()).hexdigest()
+
+
+def start_verify(user: dict, email: str, now: datetime) -> dict:
+    """Make a code for this address and keep only its hash. Returns {"code", "email"}
+    for the caller to send, or {"error": ...}."""
+    email = str(email or "").strip()
+    if not email or len(email) > 254 or not EMAIL.fullmatch(email):
+        return {"error": "That email address does not look right."}
+    saved = user.setdefault("alerts", {})
+    if email.lower() == settings(user)["email"].lower():
+        return {"error": "That address is already verified."}
+    pending = saved.get("pending")
+    if pending and pending["email"].lower() == email.lower():
+        wait = RESEND_SECONDS - (now - datetime.fromisoformat(pending["sent_at"])).total_seconds()
+        if wait > 0:
+            return {"error": f"A code was just sent. You can ask for another in {int(wait) + 1} seconds."}
+    code, salt = f"{secrets.randbelow(10 ** 6):06d}", secrets.token_hex(8)
+    saved["pending"] = {"email": email, "salt": salt, "hash": _digest(salt, code), "tries": 0,
+                        "sent_at": now.isoformat(timespec="seconds"),
+                        "expires": (now + timedelta(minutes=CODE_MINUTES)).isoformat(timespec="seconds")}
+    return {"code": code, "email": email}
+
+
+def verify(user: dict, code: str, now: datetime) -> dict:
+    """Check a typed code. On a match the address becomes the one alerts go to."""
+    saved = user.setdefault("alerts", {})
+    pending = saved.get("pending")
+    if not pending:
+        return {"error": "Ask for a code first."}
+    if now > datetime.fromisoformat(pending["expires"]):
+        saved.pop("pending")
+        return {"error": "That code has expired. Send a new one."}
+    code = re.sub(r"\D", "", str(code or ""))
+    if not secrets.compare_digest(_digest(pending["salt"], code), pending["hash"]):
+        pending["tries"] += 1
+        left = CODE_TRIES - pending["tries"]
+        if left <= 0:
+            saved.pop("pending")
+            return {"error": "Too many wrong codes. Send a new one."}
+        return {"error": f"That code isn't right. {left} {'try' if left == 1 else 'tries'} left."}
+    saved.pop("pending")
+    saved["email"] = pending["email"]
+    return {"verified": pending["email"]}
+
+
+def cancel_verify(user: dict) -> None:
+    (user.get("alerts") or {}).pop("pending", None)
+
+
+def remove_email(user: dict) -> None:
+    """Forget the address; with nowhere to send them, alerts turn off."""
+    saved = user.setdefault("alerts", {})
+    saved.pop("pending", None)
+    saved.update(email="", on=False)
+
+
+def code_email(code: str) -> tuple[str, str]:
+    return (f"MegaMoney code: {code}",
+            f"Your MegaMoney verification code is {code}.\n\n"
+            f"Type it into Settings to start getting email alerts at this address. "
+            f"It expires in {CODE_MINUTES} minutes.\n\n"
+            "If you didn't ask for this, ignore this email: nothing will be sent to you.")
 
 
 def _money(n: float) -> str:
@@ -78,6 +152,11 @@ def _recent(user: dict, today: date, since: str) -> list[dict]:
     start = max(since, (today - timedelta(days=LOOKBACK_DAYS - 1)).isoformat())
     return [t for t in user["transactions"].values()
             if start <= t["date"] <= today.isoformat() and not t["pending"]]
+
+
+def _level(spent: float, limit: float) -> int:
+    """0 under 80% of a budget, 1 at 80% or more, 2 over it."""
+    return 2 if spent > limit else 1 if spent >= 0.8 * limit else 0
 
 
 def _money_in(t: dict) -> bool:
@@ -97,22 +176,38 @@ def find(user: dict, today: date | None = None) -> list[dict]:
 
     if s["kinds"]["budget"]:
         month = today.isoformat()[:7]
+        month_start = f"{month}-01"
         plans = (user.get("plans") or {}).get("budgets", [])
         for b, line in zip(plans, planning.budget_status(user).get("budgets", [])):
             name, spent, limit = line["name"], line["spent"], line["limit"]
-            if line["status"] == "over":
+            status, since_note = line["status"], ""
+            # Only spending after the budget was set or last changed (and after alerts
+            # were turned on) can set off an alert. Lowering a budget below what was
+            # already spent this month is not news; the next charge that crosses a
+            # line is. A budget that started part-way through the month is judged by
+            # how much of it is used, not by the month's pace, which it did not see.
+            start = max((b.get("at") or "")[:10], since)
+            if start > month_start:
+                before = planning._money(planning._spent_rows(
+                    user, month_start, start, b.get("category", ""), b.get("terms", [])))
+                level = _level(spent, limit)
+                if level <= _level(before, limit):
+                    continue
+                status = "over" if level == 2 else "close to the limit"
+                since_note = f" {_money(spent - before)} of that came after {start}."
+            if status == "over":
                 found.append({"key": f"budget-over:{b['id']}:{month}", "kind": "budget",
                               "title": f"{name}: over budget",
                               "detail": f"You've spent {_money(spent)} of your {_money(limit)} {name} "
-                                        f"budget this month, {_money(spent - limit)} over."})
-            elif line["status"] in ("close to the limit", "on pace to go over"):
+                                        f"budget this month, {_money(spent - limit)} over.{since_note}"})
+            elif status in ("close to the limit", "on pace to go over"):
                 pace = (f"At this pace you'll reach about {_money(line['projected_month_end'])} by the end "
-                        f"of the month." if line["status"] == "on pace to go over" else
+                        f"of the month." if status == "on pace to go over" else
                         f"{_money(line['left'])} is left for the rest of the month.")
                 found.append({"key": f"budget-near:{b['id']}:{month}", "kind": "budget",
                               "title": f"{name}: {line['percent_used']:.0f}% of budget used",
                               "detail": f"You've spent {_money(spent)} of your {_money(limit)} {name} "
-                                        f"budget this month. {pace}"})
+                                        f"budget this month.{since_note} {pace}"})
 
     if s["kinds"]["money_in"]:
         for t in sorted(rows, key=lambda t: t["date"]):

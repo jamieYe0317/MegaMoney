@@ -418,8 +418,6 @@ main.fresh .composer-wrap { flex: 1; }
 .alert-top { display: flex; align-items: center; justify-content: space-between; gap: 16px;
              padding: 16px 18px; cursor: pointer; }
 .alert-heading { display: block; font-size: var(--step-0); font-weight: 600; color: var(--ink); }
-.alert-status { display: block; margin-top: 2px; font-size: 13px; color: var(--green); }
-.alert-card.off .alert-status { color: var(--faint); }
 .alert-block { margin: 0; padding: 14px 18px 16px; border: 0; border-top: 1px solid var(--line);
                transition: opacity var(--dur-2) var(--ease); }
 .alert-card.off .alert-kinds { opacity: .55; }
@@ -431,6 +429,21 @@ main.fresh .composer-wrap { flex: 1; }
 .alert-email-row input:focus { outline: none; border-color: var(--ink); }
 .alert-email-row .ghost.small { flex: none; height: auto; align-self: stretch; margin: 0; padding: 0 14px; border: 1px solid var(--line);
                                  border-radius: var(--r-md); }
+.alert-verified { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 15px; }
+.alert-address { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.alert-badge { font-size: 12px; font-weight: 600; color: var(--green); background: var(--green-soft);
+               border-radius: var(--r-pill); padding: 2px 9px; }
+.alert-links { margin-left: auto; display: flex; gap: 14px; }
+.alert-hint { margin: 0 0 10px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+#alert-code-step .alert-hint:last-child { margin: 10px 0 0; }
+#alert-old-note { margin: 10px 0 0; }
+#alert-code { letter-spacing: .3em; font-variant-numeric: var(--figures); max-width: 200px; }
+#alert-code:placeholder-shown { letter-spacing: normal; }
+.alert-email-row .primary.small { flex: none; border-radius: var(--r-md); }
+.alert-card .link { font: inherit; font-size: 13px; color: var(--ink-2); text-underline-offset: 2px; cursor: pointer; }
+.alert-card .link:hover { color: var(--ink); }
+.alert-card .link.danger { color: var(--red); }
+.alert-card .link:disabled { color: var(--faint); cursor: default; }
 .alert-kind { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; cursor: pointer;
               border-top: 1px solid var(--line); }
 .alert-label + .alert-kind { border-top: 0; padding-top: 2px; }

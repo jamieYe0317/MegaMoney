@@ -483,7 +483,6 @@ alert_lock = threading.Lock()   # one alert round at a time, so nothing is maile
 
 
 class AlertSettings(BaseModel):
-    email: str | None = None
     on: bool | None = None
     kinds: dict[str, bool] | None = None
     large_charge: float | None = None
@@ -557,19 +556,52 @@ def save_alerts(body: AlertSettings, username: str = Depends(current_user)) -> d
     return get_alerts(username)
 
 
-@app.post("/api/alerts/test")
-def test_alert(username: str = Depends(current_user)) -> dict:
-    """Send one email to the saved address, to check that mail arrives."""
-    email = alerts.settings(store.read()["users"][username])["email"]
-    if not email:
-        raise HTTPException(400, "Save an email address first.")
+class AlertEmail(BaseModel):
+    email: str
+
+
+class AlertCode(BaseModel):
+    code: str
+
+
+@app.post("/api/alerts/email/send")
+def send_code(body: AlertEmail, username: str = Depends(current_user)) -> dict:
+    """Email a 6-digit code to a new address. Alerts keep going to the old
+    address, if there is one, until the new one is verified."""
+    with store.edit() as db:
+        result = alerts.start_verify(db["users"][username], body.email, datetime.now(timezone.utc))
+        if "error" in result:
+            raise HTTPException(400, result["error"])
     try:
-        mailer.send(email, "MegaMoney: test email",
-                    "This is a test from MegaMoney. Alerts will arrive at this address.\n\n"
-                    "To change or stop them, open Settings in MegaMoney.")
+        mailer.send(result["email"], *alerts.code_email(result["code"]))
     except mailer.MailError as error:
+        with store.edit() as db:
+            alerts.cancel_verify(db["users"][username])
         raise HTTPException(502, str(error))
-    return {"sent_to": email}
+    return get_alerts(username)
+
+
+@app.post("/api/alerts/email/verify")
+def verify_code(body: AlertCode, username: str = Depends(current_user)) -> dict:
+    with store.edit() as db:
+        result = alerts.verify(db["users"][username], body.code, datetime.now(timezone.utc))
+    if "error" in result:
+        raise HTTPException(400, result["error"])
+    return get_alerts(username)
+
+
+@app.post("/api/alerts/email/cancel")
+def cancel_code(username: str = Depends(current_user)) -> dict:
+    with store.edit() as db:
+        alerts.cancel_verify(db["users"][username])
+    return get_alerts(username)
+
+
+@app.post("/api/alerts/email/remove")
+def remove_alert_email(username: str = Depends(current_user)) -> dict:
+    with store.edit() as db:
+        alerts.remove_email(db["users"][username])
+    return get_alerts(username)
 
 
 @app.post("/api/alerts/check")

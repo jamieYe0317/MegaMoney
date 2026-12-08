@@ -187,25 +187,48 @@
 
         <div class="card alert-card off" id="alert-card">
           <label class="alert-top">
-            <span>
-              <span class="alert-heading">Email me alerts</span>
-              <span class="alert-status" id="alert-status">Off</span>
-            </span>
+            <span class="alert-heading">Email me alerts</span>
             <span class="switch"><input type="checkbox" id="alert-on" role="switch"><span aria-hidden="true"></span></span>
           </label>
 
           <div class="alert-block">
             <label class="alert-label" for="alert-email">Send them to</label>
-            <div class="alert-email-row">
-              <input id="alert-email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
-              <button type="button" class="ghost small" id="alert-test">Send a test</button>
+            <!-- A verified address, shown with Change and Remove. -->
+            <div class="alert-verified" id="alert-verified" hidden>
+              <span class="alert-address" id="alert-address"></span>
+              <span class="alert-badge">✓ Verified</span>
+              <span class="alert-links">
+                <button type="button" class="link" id="alert-change">Change</button>
+                <button type="button" class="link danger" id="alert-remove">Remove</button>
+              </span>
             </div>
+            <!-- A new address: a code is sent to it before it is used. -->
+            <form class="alert-email-row" id="alert-enter" hidden>
+              <input id="alert-email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com">
+              <button type="submit" class="ghost small" id="alert-send">Send code</button>
+              <button type="button" class="link" id="alert-enter-cancel" hidden>Cancel</button>
+            </form>
+            <!-- The code that was emailed. -->
+            <form id="alert-code-step" hidden>
+              <p class="alert-hint" id="alert-code-hint"></p>
+              <div class="alert-email-row">
+                <input id="alert-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                       pattern="[0-9]{6}" placeholder="6-digit code" aria-label="Verification code">
+                <button type="submit" class="primary small" id="alert-verify">Verify</button>
+              </div>
+              <p class="alert-hint">
+                <button type="button" class="link" id="alert-resend">Send a new code</button> ·
+                <button type="button" class="link" id="alert-other">Use a different address</button>
+              </p>
+            </form>
+            <p class="alert-hint" id="alert-old-note" hidden></p>
           </div>
 
           <div class="alert-block alert-kinds" id="alert-kinds" role="group" aria-labelledby="alert-kinds-label">
             <span class="alert-label" id="alert-kinds-label">Tell me when</span>
             <label class="alert-kind"><input type="checkbox" data-kind="budget">
-              <span><b>A budget is running out</b><small>At 80% of the limit, on pace to go over, or over</small></span></label>
+              <span><b>A budget is running out</b><small>At 80% of the limit, on pace to go over, or over. Only spending after you set or
+                change a budget counts, so lowering one doesn't send an alert about what you'd already spent.</small></span></label>
             <label class="alert-kind"><input type="checkbox" data-kind="large_charge">
               <span><b>A big charge goes through</b><small>One charge of
                 <span class="money-in-field">$<input type="number" min="0" step="1" id="alert-large_charge"
@@ -1113,23 +1136,28 @@ const ALERT_AMOUNTS = ['money_in', 'large_charge', 'low_balance'];
 const ALERT_ICONS = {budget: '◔', money_in: '↓', large_charge: '↑', low_balance: '▁', leads: '↺'};
 let alertState = null;
 
-function alertEvery(m) {
-  return !m ? 'when you press Sync now' : m === 60 ? 'every hour'
-    : m % 60 ? `every ${m} minutes` : `every ${m / 60} hours`;
-}
+let changingEmail = false;   // the user pressed Change on a verified address
 
 function showAlerts(a) {
   alertState = a;
-  if (document.activeElement !== $('alert-email')) $('alert-email').value = a.email;
+  // The address area: verified, typing a new one, or typing the code sent to it.
+  const step = a.pending ? 'code' : (!a.email || changingEmail) ? 'enter' : 'verified';
+  $('alert-verified').hidden = step !== 'verified';
+  $('alert-enter').hidden = step !== 'enter';
+  $('alert-code-step').hidden = step !== 'code';
+  $('alert-enter-cancel').hidden = !(step === 'enter' && a.email);
+  $('alert-address').textContent = a.email;
+  if (a.pending) $('alert-code-hint').textContent =
+    `We emailed a 6-digit code to ${a.pending.email}. It expires at ${clock(a.pending.expires)}. Not there? Look in spam.`;
+  $('alert-old-note').hidden = !(a.email && step !== 'verified');
+  $('alert-old-note').textContent = `Until the new address is verified, alerts keep going to ${a.email}.`;
   $('alert-on').checked = a.on;
   $('alert-card').classList.toggle('off', !a.on);
   for (const kind of ALERT_KINDS) document.querySelector(`[data-kind="${kind}"]`).checked = a.kinds[kind];
   for (const name of ALERT_AMOUNTS)
     if (document.activeElement !== $(`alert-${name}`)) $(`alert-${name}`).value = a[name];
   $('alert-mail-off').hidden = a.mail_ready;
-  $('alert-test').disabled = !a.email;
   $('alert-check').hidden = !a.on;
-  $('alert-status').textContent = a.on ? `On · checked ${alertEvery(a.every_minutes)}` : 'Off · nothing is emailed';
 
   $('alert-history').replaceChildren(...a.history.map(h => {
     const li = el('li', h.delivered ? '' : 'failed');
@@ -1167,22 +1195,68 @@ async function saveAlerts(changes, done) {
 }
 
 $('alert-on').onchange = () => {
-  const on = $('alert-on').checked, email = $('alert-email').value.trim();
-  if (on && !email) {
+  const on = $('alert-on').checked;
+  if (on && !alertState?.email) {
     $('alert-on').checked = false;
-    $('alert-email').focus();
-    notice('Enter the email address to send alerts to first.');
+    (alertState?.pending ? $('alert-code') : $('alert-email')).focus();
+    notice('Verify your email address first: enter it and press Send code.');
     return;
   }
-  saveAlerts({on, email}, on ? `Alerts are on. They'll go to ${email}.` : 'Alerts are off.');
+  saveAlerts({on}, on ? `Alerts are on. They'll go to ${alertState.email}.` : 'Alerts are off.');
 };
-$('alert-email').onchange = () => {
-  const email = $('alert-email').value.trim();
-  if (email === alertState?.email) return;
-  if (!email && alertState?.on) saveAlerts({email, on: false}, 'Alerts are off: there is no address to send them to.');
-  else saveAlerts({email}, email ? `Alerts will go to ${email}.` : '');
+$('alert-enter').onsubmit = event => {
+  event.preventDefault();
+  run($('alert-send'), async () => {
+    const email = $('alert-email').value.trim();
+    if (!email) throw new Error('Enter your email address first.');
+    showAlerts(await api('/api/alerts/email/send', {email}));
+    $('alert-code').value = '';
+    $('alert-code').focus();
+  });
 };
-$('alert-email').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('alert-email').blur(); } };
+$('alert-code-step').onsubmit = event => {
+  event.preventDefault();
+  run($('alert-verify'), async () => {
+    const code = $('alert-code').value.replace(/\D/g, '');
+    if (code.length !== 6) throw new Error('Enter the 6 digits from the email.');
+    try {
+      changingEmail = false;
+      const a = await api('/api/alerts/email/verify', {code});
+      showAlerts(a);
+      notice(`${a.email} is verified.${a.on ? '' : ' Turn on the switch above to start getting alerts.'}`, true);
+    } catch (error) {
+      $('alert-code').select();
+      loadAlerts();   // the code may have expired or run out of tries
+      throw error;
+    }
+  });
+};
+$('alert-code').oninput = () => {
+  $('alert-code').value = $('alert-code').value.replace(/\D/g, '').slice(0, 6);
+  if ($('alert-code').value.length === 6) $('alert-code-step').requestSubmit();
+};
+$('alert-resend').onclick = () => run($('alert-resend'), async () => {
+  showAlerts(await api('/api/alerts/email/send', {email: alertState.pending.email}));
+  notice(`A new code is on its way to ${alertState.pending.email}.`, true);
+  $('alert-code').value = ''; $('alert-code').focus();
+});
+$('alert-other').onclick = () => run($('alert-other'), async () => {
+  changingEmail = true;
+  showAlerts(await api('/api/alerts/email/cancel', {}));
+  $('alert-email').value = ''; $('alert-email').focus();
+});
+$('alert-change').onclick = () => {
+  changingEmail = true; showAlerts(alertState);
+  $('alert-email').value = ''; $('alert-email').focus();
+};
+$('alert-enter-cancel').onclick = () => { changingEmail = false; showAlerts(alertState); };
+$('alert-remove').onclick = () => {
+  if (!confirm(`Stop sending alerts to ${alertState.email}? Alerts will turn off.`)) return;
+  run($('alert-remove'), async () => {
+    showAlerts(await api('/api/alerts/email/remove', {}));
+    notice('Address removed. Alerts are off.', true);
+  });
+};
 for (const kind of ALERT_KINDS)
   document.querySelector(`[data-kind="${kind}"]`).onchange = event =>
     saveAlerts({kinds: {[kind]: event.target.checked}});
@@ -1194,10 +1268,6 @@ for (const name of ALERT_AMOUNTS) {
     saveAlerts({[name]: value});
   };
 }
-$('alert-test').onclick = () => run($('alert-test'), async () => {
-  const r = await api('/api/alerts/test', {});
-  notice(`Test email sent to ${r.sent_to}. If it isn't in your inbox, look in spam.`, true);
-});
 $('alert-check').onclick = () => run($('alert-check'), async () => {
   const r = await api('/api/alerts/check', {});
   showAlerts(r);
