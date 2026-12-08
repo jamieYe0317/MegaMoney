@@ -331,6 +331,9 @@ def search_transactions(user: dict, terms=None, start_date: str = "", end_date: 
     return {"count": len(rows),
             "total_out": round(sum(t["amount"] for t in rows if t["amount"] > 0), 2),
             "total_in": round(-sum(t["amount"] for t in rows if t["amount"] < 0), 2),
+            # The matches as a share: what of them counts as spending, out of all spending in the same dates.
+            "spending_matched": round(sum(t["amount"] for t in rows if spent(t)), 2),
+            "spending_total": round(sum(t["amount"] for t in _rows(user, start_date, end_date) if spent(t)), 2),
             "by_merchant": [{"merchant": merchant, "count": count, "net_out": round(total, 2)}
                             for merchant, (count, total)
                             in sorted(merchants.items(), key=lambda m: -abs(m[1][1]))[:15]],

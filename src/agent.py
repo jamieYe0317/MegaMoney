@@ -49,8 +49,9 @@ CATEGORY = {"type": "string", "description":
 TOOLS = {
     "search_transactions": (ledger.search_transactions,
         "The actual transactions that match every filter given, with the count and totals "
-        "of all matches and a breakdown by merchant. Call it with no terms to browse a "
-        "date range or category.",
+        "of all matches and a breakdown by merchant. spending_matched out of spending_total "
+        "is the matches' share of all spending in the same dates. Call it with no terms to "
+        "browse a date range or category.",
         {"terms": {"type": "array", "items": {"type": "string"}, "description":
                    "Alternatives to look for in the merchant name, the bank's line, the "
                    "category or what the charge went through (Uber Eats, Square, Zelle), "

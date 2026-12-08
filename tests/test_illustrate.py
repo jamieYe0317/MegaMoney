@@ -337,3 +337,23 @@ def test_a_marked_ring_shows_the_largest_parts_not_the_ones_mentioned(user):
                                      f"{said(groups[4])}, which are both small.")
     chart = illustrate.illustrate("where does it go?", reply, looked, lambda *a: '{"a": "donut"}', marks)["charts"][0]
     assert chart["type"] == "donut" and chart["labels"][0] == groups[0]["group"]
+
+
+def test_a_share_of_spending_is_a_ring_of_the_part_and_the_rest(user):
+    looked = looked_at(user, ("search_transactions", {"category": "FOOD_AND_DRINK_GROCERIES"}))
+    result = looked[0][2]
+    part, total = result["spending_matched"], result["spending_total"]
+    assert 0 < part < total
+    reply, marks = illustrate.layout(f"Groceries came to ${part:,.2f}, out of the ${total:,.2f} you spent."
+                                     "\n\n[chart: search_transactions]\n\nMost of it was one shop.")
+    chart = illustrate.illustrate("how much of my spending was groceries?", reply, looked, marks=marks)["charts"][0]
+    assert chart["type"] == "donut" and chart["labels"] == ["Food and drink groceries", "Other"]
+    assert chart["series"][0]["values"] == [part, round(total - part, 2)]
+
+
+def test_no_share_is_drawn_when_the_answer_gives_no_total(user):
+    looked = looked_at(user, ("search_transactions", {"category": "FOOD_AND_DRINK_GROCERIES"}))
+    reply, marks = illustrate.layout(f"Groceries came to ${looked[0][2]['spending_matched']:,.2f}."
+                                     "\n\n[chart: search_transactions]")
+    charts = illustrate.illustrate("what did I spend on groceries?", reply, looked, marks=marks)["charts"]
+    assert charts and not charts[0]["title"].startswith("Share")

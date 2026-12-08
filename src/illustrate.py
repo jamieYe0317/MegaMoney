@@ -60,13 +60,13 @@ FORM_NAMES = {"hbar": "bars", "bar": "columns", "line": "a line", "donut": "a ri
 # ---- 1. Collect ---------------------------------------------------------------
 
 def _set(source, title, axis, labels, series, total=None, whole=False, form=None, rows=None,
-         merchants=False) -> dict:
+         merchants=False, share=False) -> dict:
     """`form` is the form to draw the set in when it fits (see _forms); `rows`, for a set whose
     items are single charges: each item's date, amount and merchant; `merchants`: the labels are
-    merchant names."""
+    merchant names; `share`: the set is one part of `total`, drawn against the rest."""
     return {"source": source, "title": title, "axis": axis, "labels": list(labels),
-            "series": series, "total": total, "whole": whole, "form": form, "rows": rows,
-            "merchants": merchants or form == "bubble"}
+            "series": series, "total": total, "whole": whole or share, "form": form, "rows": rows,
+            "merchants": merchants or form == "bubble", "share": share}
 
 
 def _day(iso: str) -> str:
@@ -116,6 +116,11 @@ def _from_search(args: dict, r: dict) -> list[dict]:
         found.append(_set("search_transactions", f"The charges{f' · {what}' if what else ''}", "name", labels,
                           [{"name": "Amount", "values": [t["amount"] for t in rows]}], rows=charges,
                           form="hbar" if args.get("sort") == "largest" else None))
+    part, everything = r.get("spending_matched") or 0, r.get("spending_total") or 0
+    if what and MIN_SHARE * everything < part < (1 - MIN_SHARE) * everything:
+        found.append(_set("search_transactions", f"Share of all spending · {what}", "name",
+                          [what[:1].upper() + what[1:]], [{"name": "Spent", "values": [part]}],
+                          total=everything, share=True))
     return found
 
 
@@ -235,7 +240,9 @@ def match(item_set: dict, reply: str, asked: bool = False) -> dict | None:
     total_said = item_set["total"] is not None and round(item_set["total"], 2) in amounts
     score = len(said) + 2 * total_said
 
-    if item_set["axis"] == "time" or item_set["form"] == "progress":
+    if item_set["share"]:                          # a part against the rest is what an answer
+        keep, enough = [0], total_said             # that gives the total is about, and no other
+    elif item_set["axis"] == "time" or item_set["form"] == "progress":
         keep = list(range(len(labels)))            # a run of months is drawn whole
         enough = (len(labels) >= 3 or item_set["form"] == "progress") and (score >= 1 or asked)
     elif len(said) >= 2:
@@ -251,7 +258,7 @@ def match(item_set: dict, reply: str, asked: bool = False) -> dict | None:
     out = dict(item_set, labels=[labels[i] for i in keep], score=score, full=item_set,
                rows=[item_set["rows"][i] for i in keep] if item_set["rows"] else None,
                series=[{"name": s["name"], "values": [s["values"][i] for i in keep]} for s in series])
-    if len({round(v, 2) for s in out["series"] for v in s["values"]}) < 2:
+    if not item_set["share"] and len({round(v, 2) for s in out["series"] for v in s["values"]}) < 2:
         return None                                # eleven equal rent payments say nothing as bars
     if item_set["whole"] and item_set["total"]:
         rest = round(item_set["total"] - sum(out["series"][0]["values"]), 2)
