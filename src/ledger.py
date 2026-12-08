@@ -113,6 +113,9 @@ def _city(t: dict) -> str:
 # lower-case letters and digits. They stay sharp at any size; the bank's own
 # image is 100 pixels wide.
 _LIBRARY = {f.stem for f in (Path(__file__).parent.parent / "static" / "logos").glob("*.svg")}
+# A plan or product billed under its own name, drawn with its maker's logo.
+_ALIASES = {"chatgptplus": "openai", "chatgpt": "openai", "max": "hbomax", "youtubepremium": "youtube",
+            "youtubetv": "youtube", "lululemonathletica": "lululemon"}
 
 
 def _library_logo(t: dict) -> str:
@@ -124,6 +127,7 @@ def _library_logo(t: dict) -> str:
         names += [t["description"], re.split(r"[^A-Za-z0-9&']+", t["merchant"].strip())[0]]
     for name in names:
         name = re.sub(r"[^a-z0-9]", "", name.lower())
+        name = _ALIASES.get(name, name)
         if name in _LIBRARY:
             return f"/static/logos/{name}.svg"
     return ""

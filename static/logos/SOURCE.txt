@@ -36,6 +36,10 @@ Sources
   shakeshack.svg         File:Shake Shack logo.svg
   sweetgreen.svg         File:Sweetgreen logo.svg
   urbanoutfitters.svg    File:Urban Outfitters logo.svg
+  aritzia.svg            File:Aritzia-logo-2017-.svg  (CC0)
+  asos.svg               File:Asos.svg
+  dyson.svg              File:Dyson logo.svg
+  shein.svg              File:Shein Logo 2017.svg
 - English Wikipedia, NON-FREE files (copyrighted logos, hosted there as fair use), kept in
   their own colours. Not freely licensed: take them out before publishing this repository.
   chipotle.svg       https://en.wikipedia.org/wiki/File:Chipotle_Mexican_Grill_logo.svg
@@ -45,6 +49,8 @@ Sources
   English Wikipedia, on white. Those marked Fair use are NON-FREE like the two above, and the
   CC BY-SA one needs its credit kept: take them out or check them before publishing this repository.
   adobe.svg              Commons  File:Adobe Corporate logo.svg  [Public domain]
+  equinox.svg            Commons  File:Equinox Fitness logo.png  [Public domain] (600 pixels)
+  lululemon.svg          Commons  File:Lululemon Athletica logo.svg  [Public domain] (480 pixels, on its red)
   bluebottlecoffee.svg   Wikipedia  File:Blue Bottle Coffee logo.svg  [Fair use]
   chickfila.svg          Commons  File:Chick-fil-A Logo.svg  [Public domain]
   conedison.svg          Commons  File:ConEd logo.svg  [Public domain]

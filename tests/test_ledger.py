@@ -261,3 +261,10 @@ def test_everyday_spending_is_by_merchant_without_rent_or_recurring_bills(user, 
     assert spec["series"][0]["values"] == sorted(spec["series"][0]["values"], reverse=True)
     assert spec["logos"] == [ledger.logos(user).get(label, "") for label in spec["labels"]]
     assert recurring - set(spec["labels"])     # at least one subscription-only merchant was dropped
+
+
+def test_a_product_billed_under_its_own_name_gets_its_makers_logo():
+    from src.ledger import _library_logo
+    row = {"merchant": "ChatGPT Plus", "description": "OPENAI *CHATGPT SUBSCR", "merchant_id": "x", "logo": ""}
+    assert _library_logo(row) == "/static/logos/openai.svg"
+    assert _library_logo({**row, "merchant": "Max"}) == "/static/logos/hbomax.svg"
