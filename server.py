@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import agent, guardrails, ledger, memory, planning, plaid, store
+from src import agent, guardrails, ledger, memory, planning, plaid, report, store
 
 app = FastAPI(title="MegaMoney")
 # One chat turn at a time per user, so two quick sends cannot interleave.
@@ -411,6 +411,20 @@ def plan_panel(user: dict) -> dict:
         "cash_flow": planning.chart(user, "cash_flow", planning._add_months(
             planning._today(), -5).isoformat()[:7] + "-01").get("chart"),
     }
+
+
+# ---- The opening report ------------------------------------------------------
+
+@app.get("/api/report")
+def opening_report(username: str = Depends(current_user)) -> dict:
+    """The stepper shown once after a bank is connected: findings and suggested
+    plans, every figure computed in src/report.py without a model."""
+    saved = store.read()["users"][username]
+    if not saved["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    return {**report.report(memory.view(saved)),
+            "institution": saved["bank"]["institution"],
+            "complete": saved["bank"].get("status") == plaid.HISTORY_COMPLETE}
 
 
 @app.get("/")
