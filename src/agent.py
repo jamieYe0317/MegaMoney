@@ -16,7 +16,7 @@ import logging
 import os
 from datetime import date
 
-from . import advisor, guardrails, illustrate, ledger, memory, planning, plaid, prompts
+from . import advisor, guardrails, illustrate, ledger, memory, planning, plaid, prompts, routing
 from .llm import claude, deepseek, gemini, openai_responses
 
 MAX_TOOL_CALLS = 8
@@ -40,6 +40,8 @@ PROVIDERS = {
 # prompt is these parts in this order, joined by an empty line.
 SYSTEM = prompts.load("agent/role", "agent/answering", "agent/layout", "agent/questions", "agent/memory",
                       "agent/planning", "advisor/advisor", "agent/rules")
+# Which prompt variant answers (src/routing.py): "current" sends SYSTEM whole.
+VARIANT = os.getenv("MEGAMONEY_PROMPT", "current")
 PARTIAL = " " + prompts.load("agent/partial-history")
 
 DATE = {"type": "string", "description": "YYYY-MM-DD"}
@@ -204,7 +206,7 @@ MEMORY_TOOLS = {"remember", "recall", "forget"}
 PLAN_TOOLS = {"set_budget", "set_goal", "remove_plan"}
 
 
-def _run(user: dict, name: str, args: dict, saves_left: int = MAX_SAVES) -> dict:
+def _run(user: dict, name: str, args: dict, saves_left: int = MAX_SAVES, variant: str | None = None) -> dict:
     """Run one tool call after checking it. Any failure comes back as an
     {"error": ...} the model can read and recover from; nothing here raises.
     Memory tools change user["memory"]; the caller saves it. Ledger tools read
@@ -223,7 +225,9 @@ def _run(user: dict, name: str, args: dict, saves_left: int = MAX_SAVES) -> dict
         if problem:
             return {"error": problem}
     try:
-        return function(user if name in MEMORY_TOOLS | PLAN_TOOLS else memory.view(user), **args)
+        result = function(user if name in MEMORY_TOOLS | PLAN_TOOLS else memory.view(user), **args)
+        how = routing.guide(variant or VARIANT, name)
+        return {**result, "how_to_answer": how} if how and "error" not in result else result
     except (TypeError, ValueError) as error:   # arguments the tool cannot use
         return {"error": str(error)}
     except Exception as error:   # a bug or bad data: report it, keep the turn alive
@@ -317,7 +321,7 @@ def _model_history(chat: list[dict]) -> list[dict]:
     return kept
 
 
-def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
+def respond(user: dict, message: str, model_id: str, on_event=None, variant: str | None = None) -> dict:
     """Answer one chat message with the chosen model. A turn runs in order:
 
       1. input check: requests to act at the bank or to change the agent's
@@ -339,8 +343,10 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
 
     Returns the reply, the tool calls, the memories used and the checks made.
     `on_event`, if given, gets each step as it happens. Memory tools change
-    user["memory"] in place; the caller saves it."""
+    user["memory"] in place; the caller saves it. `variant` picks the prompt
+    variant (src/routing.py) for this answer; by default, VARIANT."""
     emit = on_event or (lambda event: None)
+    variant = variant or VARIANT
     checks = []
 
     def check(summary: str, ok: bool = True) -> None:
@@ -356,11 +362,19 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
         check(f"Answered without the model: {reason}", ok=False)
         return {"reply": fixed, "tools": [], "model": "guardrail", "memories": [], "checks": checks}
 
-    # 2. Context
+    def ask(system_prompt: str, prompt: str) -> str:
+        return PROVIDERS[provider][3].Chat(model, system_prompt, [], [], prompt).step(allow_tools=False)[0]
+
+    # 2. Context. Variants A and AB first pick the sections this question needs.
     complete = user["bank"].get("status") == plaid.HISTORY_COMPLETE
     corrected = memory.view(user)
     remembered, recalled = memory.prompt_block(user, message)
-    system = SYSTEM.format(today=date.today().isoformat(), institution=user["bank"]["institution"],
+    template, route = SYSTEM, list(routing.ROUTED)
+    if variant != "current":
+        route, why = routing.route(message, user["chat"], ask)
+        template = routing.system(variant, route)
+        check(f"Sent the {', '.join(route)} instructions ({why})" if why == "routed" else why.capitalize())
+    system = template.format(today=date.today().isoformat(), institution=user["bank"]["institution"],
                            partial="" if complete else PARTIAL, memory=remembered,
                            drawable=", ".join(illustrate.COLLECTORS),
                            overview=ledger.overview(corrected), **ledger.coverage(corrected))
@@ -396,7 +410,7 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
                     result = {"error": guardrails.unstated_cover(call.args, message)}
                 else:
                     seen.add(key)
-                    result = _run(user, call.name, call.args, MAX_SAVES - saves)
+                    result = _run(user, call.name, call.args, MAX_SAVES - saves, variant)
                 saves += call.name == "remember" and bool(result.get("saved"))
                 stored = stored or (call.name == "remember" and "id" in result)   # saved, or already was
                 stored = stored or (call.name in PLAN_TOOLS and bool(result.get("saved")))
@@ -473,12 +487,10 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
     charts = [dict(c, after=marks[i][0] if i < len(marks) else illustrate.fits([c], reply))
               for i, c in enumerate(charts)]
     if not charts and not replaced:
-        def ask(system_prompt: str, prompt: str) -> str:
-            return PROVIDERS[provider][3].Chat(model, system_prompt, [], [], prompt).step(allow_tools=False)[0]
         drawn = illustrate.illustrate(message, reply, looked, ask, marks, ledger.logos(corrected))
         if drawn["charts"]:
             charts, reply = drawn["charts"], drawn["reply"]
             used.append({"tool": "illustrate", "args": {}, "summary": drawn["summary"]})
             emit({"type": "tool", **used[-1]})
     return {"reply": reply, "tools": used, "model": model, "memories": recalled, "checks": checks,
-            "charts": charts}
+            "charts": charts, "variant": variant, "route": route, "system_words": len(system.split())}

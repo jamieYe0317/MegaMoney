@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MegaMoney: ask every prompt at once</title>
+<style>/*STYLE*/
+  .ask-bar { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+  .ask-bar .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .ask-bar textarea { flex: 1; min-width: 0; flex-basis: 260px; font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+                      border-radius: 10px; resize: vertical; min-height: 46px; }
+  .ask-bar select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .ask-bar .opts { margin-top: 10px; color: var(--ink-2); font-size: 13.5px; }
+  .ask-bar .opts select { font-size: 13.5px; }
+  .thread { display: flex; flex-direction: column; gap: 12px; }
+  .you { align-self: flex-end; background: var(--ink); color: #fff; border-radius: 14px 14px 4px 14px; padding: 8px 12px;
+         max-width: 90%; font-size: 14px; }
+  .waiting { color: var(--ink-3); font-size: 13.5px; padding: 12px 16px; }
+  .err { color: var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .col-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .col-head .kbd { margin-left: auto; text-align: right; }
+  .col-head .who { font-size: 12.5px; padding: 3px 10px; border-radius: 99px; color: #fff; white-space: nowrap; }
+  .empty { color: var(--ink-3); font-size: 14px; padding: 18px 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ask every prompt at once</h1>
+  <p class="sub">One question goes to all three prompt versions with the same model and the same made-up bank data. Each column keeps its own conversation, so follow-ups work. Nothing here touches the real app.</p>
+</header>
+<main>
+  <div class="ask-bar">
+    <div class="row">
+      <textarea id="q" placeholder="Ask anything, e.g. What are my red flags?"></textarea>
+      <button class="btn primary" id="go">Ask all three</button>
+      <button class="btn" id="fresh">New conversation</button>
+    </div>
+    <div class="opts row">
+      <span>As</span> <select id="who"></select>
+      <span>Model</span> <select id="model"></select>
+      <span>Try</span> <select id="suggest"><option value="">an eval question…</option></select>
+    </div>
+  </div>
+  <div class="answers" id="cols"></div>
+</main>
+<script>/*RENDER*/</script>
+<script>
+const DATA = /*DATA*/null;
+let conversation = String(Date.now());
+const threads = {};
+
+for (const [id, name] of Object.entries(DATA.who)) { const o = el('option', null, name); o.value = id; $('who').appendChild(o); }
+DATA.models.forEach(m => { const o = el('option', null, `${m.provider} · ${m.name}`); o.value = m.id; $('model').appendChild(o); });
+// Eval questions written for the person chosen (Jordan's or the fixture customer's data).
+function suggestions() {
+  const box = $('suggest'); box.innerHTML = '<option value="">an eval question…</option>';
+  for (const [group, asks] of Object.entries(DATA.suggestions[$('who').value] || {})) {
+    const g = document.createElement('optgroup'); g.label = group;
+    asks.forEach(a => { const o = el('option', null, a); o.value = a; g.appendChild(o); });
+    box.appendChild(g);
+  }
+}
+suggestions();
+$('suggest').onchange = () => { if ($('suggest').value) { $('q').value = $('suggest').value; $('suggest').value = ''; $('q').focus(); } };
+
+function columns() {
+  const box = $('cols'); box.innerHTML = ''; box.style.setProperty('--n', DATA.variants.length);
+  for (const v of DATA.variants) {
+    const col = el('div');
+    const head = el('div', 'col-head'); const who = el('span', 'who', DATA.names[v]); who.style.background = COLORS[v];
+    head.appendChild(who); head.appendChild(el('span', 'kbd', '')); col.appendChild(head);
+    const thread = el('div', 'thread'); thread.appendChild(el('div', 'empty', 'Ask a question above.'));
+    col.appendChild(thread); box.appendChild(col); threads[v] = {thread, note: head.lastChild};
+  }
+}
+
+async function askAll() {
+  const question = $('q').value.trim();
+  if (!question || !$('model').value) return;
+  $('q').value = ''; $('go').disabled = true;
+  const jobs = DATA.variants.map(async v => {
+    const {thread, note} = threads[v];
+    const empty = thread.querySelector('.empty'); if (empty) empty.remove();
+    thread.appendChild(el('div', 'you', question));
+    const wait = el('div', 'answer waiting', 'Working…'); thread.appendChild(wait);
+    const started = Date.now();
+    const tick = setInterval(() => { wait.textContent = `Working… ${Math.round((Date.now() - started) / 1000)}s`; }, 1000);
+    try {
+      const response = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question, variant: v, model: $('model').value, who: $('who').value, conversation})});
+      const a = await response.json();
+      const card = el('div', 'answer');
+      const body = el('div', 'body');
+      if (!response.ok || a.error) body.appendChild(el('div', 'err', a.error || a.detail || `Error ${response.status}`));
+      else render(a, body);
+      card.appendChild(body);
+      if (a.style) {
+        card.appendChild(metrics(a));
+        note.textContent = `${a.style.words} words · mess ${a.style.messiness}` + (a.system_words ? ` · prompt ${a.system_words.toLocaleString()} words` : '');
+      }
+      wait.replaceWith(card);
+    } catch (e) {
+      const card = el('div', 'answer'); const body = el('div', 'body'); body.appendChild(el('div', 'err', String(e)));
+      card.appendChild(body); wait.replaceWith(card);
+    } finally { clearInterval(tick); }
+  });
+  await Promise.all(jobs);
+  $('go').disabled = false;
+}
+
+$('go').onclick = askAll;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askAll(); } });
+const restart = () => { conversation = String(Date.now()); columns(); };
+$('fresh').onclick = restart; $('who').onchange = () => { suggestions(); restart(); };
+columns();
+</script>
+</body>
+</html>

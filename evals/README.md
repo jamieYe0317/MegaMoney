@@ -114,3 +114,29 @@ checking) and a $1,850 paycheck every other Friday for these.
 A case can start with budgets and goals on file (`plans_setup`), check what is
 saved afterwards (`plans`), and check the charts an answer drew (`charts`): a
 chart passes only if the numbers drawn are the ledger's, computed here.
+
+## Compare prompt variants
+
+`src/routing.py` holds three ways to send the system prompt, so they can be run on the same questions:
+
+| Variant | What the model gets |
+|---|---|
+| `current` | Every section, on every question (about 3,200 words plus the ledger map) |
+| `A` | A first small call picks the sections the question needs (lookups, memory, planning, advice); role, answering, layout and rules always go |
+| `AB` | A, plus each tool's "how to present this" moved out of the system prompt into that tool's result (`src/prompts/tools/`) |
+
+```bash
+python evals/run.py --model gemini:gemini-3.5-flash --variant current
+python evals/run.py --model gemini:gemini-3.5-flash --variant A
+python evals/run.py --model gemini:gemini-3.5-flash --variant AB
+python evals/ab.py --latest
+```
+
+`ab.py` prints the scores and writes two files:
+
+- `results/ab-<time>.md`: correctness next to readability (`style.py`: words against a budget per question type, list items, bold, headings, amounts said twice or repeated from a chart, hedges, whether the first sentence holds the answer, and a 0-100 messiness score built from them), plus how often the router sent the sections a question needs (`routes.py`) and how long the prompt was.
+- `review/ab-<time>.html`: a page for people. One question at a time, the answers side by side in a shuffled order with charts drawn; pick the best, flag "too long", "hard to read" or "wrong", then reveal which variant wrote which and its scores. Votes can be downloaded as JSON.
+
+The app itself runs `current` unless `MEGAMONEY_PROMPT` is set to `A` or `AB`.
+
+To ask your own questions of all three at once, run `python evals/live.py` (add `--fake` for a stand-in model that needs no key) and open http://localhost:8005. It answers as Jordan or the fixture customer, never from `data/db.json`; each column keeps its own conversation until "New conversation".

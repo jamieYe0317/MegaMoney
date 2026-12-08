@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MegaMoney: same questions, different prompts</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <h1>Same questions, different prompts</h1>
+  <p class="sub" id="sub"></p>
+  <nav>
+    <button data-tab="compare" class="on">Side by side</button>
+    <button data-tab="blind">Blind review</button>
+    <button data-tab="results">Your votes</button>
+    <button data-tab="machine">Machine scores</button>
+  </nav>
+</header>
+<main>
+  <section id="compare">
+    <div class="cmp">
+      <aside class="qlist">
+        <input id="q-search" type="search" placeholder="Search questions">
+        <select id="q-group-filter"><option value="">All groups</option></select>
+        <label class="kbd"><input type="checkbox" id="q-diff"> Only where they differ a lot</label>
+        <div id="q-items"></div>
+      </aside>
+      <div>
+        <div class="question"><div class="group" id="c-group"></div><div class="ask" id="c-ask"></div>
+          <div class="kbd" id="c-note"></div></div>
+        <div class="answers" id="c-answers"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="blind" class="hidden">
+    <div class="bar-top">
+      <button class="btn" id="prev">← Back</button>
+      <span class="progress" id="progress"></span>
+      <span class="spacer"></span>
+      <label class="kbd"><input type="checkbox" id="auto-reveal"> Reveal after I pick</label>
+      <button class="btn" id="reveal">Reveal which is which</button>
+      <button class="btn primary" id="next">Next →</button>
+    </div>
+    <div class="question"><div class="group" id="q-group"></div><div class="ask" id="q-ask"></div></div>
+    <div class="answers" id="answers"></div>
+    <p class="note">Pick the answer you would rather get. Flag any answer that is too long, hard to read, or wrong. The order is shuffled for every question, so the position tells you nothing. Votes stay in this browser; export them from <b>Your votes</b>.</p>
+  </section>
+
+  <section id="results" class="hidden">
+    <div class="tally" id="tally"></div>
+    <h2>Every vote</h2>
+    <table class="cases" id="votes"></table>
+    <p style="margin-top:14px"><button class="btn primary" id="export">Download votes (JSON)</button>
+      <button class="btn" id="clear">Clear my votes</button></p>
+  </section>
+
+  <section id="machine" class="hidden">
+    <p class="legend">Every number is counted from the saved answers (evals/style.py and evals/run.py). Green marks the best value in each row. <b>Messiness</b> is 0 to 100: words past the question's budget (30), headings, lists and bold per 100 words (20), amounts said twice or repeated from a chart (20), hedges (15), and an answer that does not come first (15). Correctness is the existing fact checks and must not drop.</p>
+    <table id="summary"></table>
+    <h2>Per question</h2>
+    <p class="legend">Messiness and words for each variant; a failed fact check is marked FAIL. Sorted by how much the variants differ.</p>
+    <table class="cases" id="cases"></table>
+  </section>
+</main>
+
+<script>/*RENDER*/</script>
+<script>
+const DATA = /*DATA*/null;
+const LETTERS = ['1', '2', '3', '4'];
+const KEY = DATA.id + ':votes';
+// Votes persist in localStorage where the browser allows it (not in a data: preview).
+const store = (() => { try { localStorage.getItem(KEY); return localStorage; } catch (e) { return null; } })();
+let votes = JSON.parse((store && store.getItem(KEY)) || '{}');
+let at = 0, revealed = false;
+
+const save = () => store && store.setItem(KEY, JSON.stringify(votes));
+
+$('sub').textContent = `${DATA.all.length} questions, each answered by ${DATA.variants.map(v => DATA.names[v]).join(' · ')}, ` +
+  `with ${DATA.model}. Side by side shows every version's answer with its label; Blind review hides the labels so you can judge fairly.`;
+
+// ---- Blind review ----
+function show() {
+  const q = DATA.review[at];
+  if (!q) return;
+  const v = votes[q.id] || {flags: {}};
+  revealed = $('auto-reveal').checked && !!v.best ? true : revealed;
+  $('progress').textContent = `Question ${at + 1} of ${DATA.review.length} · ${Object.keys(votes).length} answered (20 is plenty)`;
+  $('q-group').textContent = q.group;
+  $('q-ask').textContent = q.ask;
+  const box = $('answers'); box.innerHTML = ''; box.style.setProperty('--n', q.answers.length);
+  q.answers.forEach((a, i) => {
+    const card = el('div', 'answer' + (v.best === a.variant ? ' best' : ''));
+    const head = el('div', 'head'); head.appendChild(el('b', null, 'Answer ' + LETTERS[i]));
+    if (revealed) { const who = el('span', 'who', SHORT[a.variant] || a.variant); who.style.background = COLORS[a.variant] || '#666'; head.appendChild(who); }
+    card.appendChild(head);
+    const body = el('div', 'body'); render(a, body); card.appendChild(body);
+    const foot = el('div', 'foot');
+    const best = el('button', 'pick best' + (v.best === a.variant ? ' on' : ''), v.best === a.variant ? '★ Best' : 'Best');
+    best.onclick = () => { votes[q.id] = {...v, best: a.variant, ask: q.ask, group: q.group, at: new Date().toISOString()}; save(); show(); };
+    foot.appendChild(best);
+    for (const [flag, label] of [['long', 'Too long'], ['hard', 'Hard to read'], ['wrong', 'Wrong']]) {
+      const on = !!(v.flags[a.variant] || {})[flag];
+      const b = el('button', 'pick flag' + (on ? ' on' : ''), label);
+      b.onclick = () => { const f = {...(v.flags || {})}; f[a.variant] = {...(f[a.variant] || {}), [flag]: !on};
+        votes[q.id] = {...v, flags: f, ask: q.ask, group: q.group}; save(); show(); };
+      foot.appendChild(b);
+    }
+    card.appendChild(foot);
+    if (revealed) card.appendChild(metrics(a));
+    box.appendChild(card);
+  });
+  $('prev').disabled = at === 0;
+  $('next').disabled = at === DATA.review.length - 1;
+  $('reveal').textContent = revealed ? 'Hide which is which' : 'Reveal which is which';
+}
+$('prev').onclick = () => { at--; revealed = false; show(); scrollTo(0, 0); };
+$('next').onclick = () => { at++; revealed = false; show(); scrollTo(0, 0); };
+$('reveal').onclick = () => { revealed = !revealed; show(); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || $('blind').classList.contains('hidden')) return;
+  if (e.key === 'ArrowRight' && at < DATA.review.length - 1) $('next').click();
+  if (e.key === 'ArrowLeft' && at > 0) $('prev').click();
+});
+
+// ---- Your votes ----
+function results() {
+  const tally = $('tally'); tally.innerHTML = ''; tally.style.setProperty('--n', DATA.variants.length);
+  const done = Object.values(votes).filter(v => v.best);
+  for (const variant of DATA.variants) {
+    const wins = done.filter(v => v.best === variant).length;
+    const flags = {long: 0, hard: 0, wrong: 0};
+    Object.values(votes).forEach(v => Object.entries((v.flags || {})[variant] || {}).forEach(([k, on]) => { if (on) flags[k]++; }));
+    const card = el('div', 'card');
+    card.appendChild(el('div', null, DATA.names[variant]));
+    card.appendChild(el('div', 'big', `${wins} / ${done.length}`));
+    card.appendChild(el('div', 'kbd', `picked best · too long ${flags.long} · hard to read ${flags.hard} · wrong ${flags.wrong}`));
+    tally.appendChild(card);
+  }
+  const t = $('votes'); t.innerHTML = '<tr><th>Question</th><th>Group</th><th>Best</th><th>Flags</th></tr>';
+  Object.entries(votes).forEach(([id, v]) => {
+    const tr = el('tr');
+    tr.appendChild(el('td', 'l', v.ask || id)); tr.appendChild(el('td', 'l', v.group || ''));
+    tr.appendChild(el('td', 'l', v.best ? (SHORT[v.best] || v.best) : '-'));
+    const f = Object.entries(v.flags || {}).flatMap(([variant, fl]) => Object.entries(fl).filter(x => x[1]).map(x => `${SHORT[variant] || variant}: ${x[0]}`));
+    tr.appendChild(el('td', 'l', f.join(', ') || '-')); t.appendChild(tr);
+  });
+}
+$('export').onclick = () => {
+  const blob = new Blob([JSON.stringify({review: DATA.id, model: DATA.model, votes}, null, 1)], {type: 'application/json'});
+  const a = el('a'); a.href = URL.createObjectURL(blob); a.download = DATA.id + '-votes.json'; a.click();
+};
+$('clear').onclick = () => { if (confirm('Clear every vote on this page?')) { votes = {}; save(); results(); } };
+
+// ---- Machine scores ----
+function machine() {
+  const fmt = (v, kind) => v == null ? '-' : kind === 'pct' ? Math.round(v * 100) + '%' : kind === 'int' ? Math.round(v).toLocaleString() : String(v);
+  const s = $('summary');
+  s.innerHTML = '<tr><th></th>' + DATA.variants.map(v => `<th>${DATA.names[v]}</th>`).join('') + '</tr>';
+  for (const row of DATA.rows) {
+    const known = row.values.filter(v => v != null);
+    const best = known.length > 1 && new Set(known).size > 1 ? (row.better === 'high' ? Math.max(...known) : Math.min(...known)) : null;
+    const tr = el('tr'); tr.appendChild(el('td', null, row.label));
+    row.values.forEach(v => tr.appendChild(el('td', v != null && v === best ? 'win' : '', fmt(v, row.kind))));
+    s.appendChild(tr);
+  }
+  const c = $('cases');
+  c.innerHTML = '<tr><th>Question</th>' + DATA.variants.map(v => `<th>${SHORT[v]} mess</th><th>${SHORT[v]} words</th>`).join('') + '</tr>';
+  const rows = DATA.all.map(q => {
+    const by = Object.fromEntries(q.answers.map(a => [a.variant, a]));
+    const ms = DATA.variants.map(v => (by[v] && by[v].style || {}).messiness).filter(x => x != null);
+    return {q, by, spread: ms.length ? Math.max(...ms) - Math.min(...ms) : 0};
+  }).sort((a, b) => b.spread - a.spread);
+  for (const {q, by} of rows) {
+    const tr = el('tr'); tr.appendChild(el('td', 'l', q.ask));
+    for (const v of DATA.variants) {
+      const a = by[v], st = (a && a.style) || {};
+      tr.appendChild(el('td', a && !a.passed ? 'tag-fail' : '', a ? (a.passed ? '' : 'FAIL ') + (st.messiness ?? '-') : '-'));
+      tr.appendChild(el('td', null, a ? String(st.words ?? '-') : '-'));
+    }
+    c.appendChild(tr);
+  }
+}
+
+// ---- Side by side: every version's answer to one question, labeled ----
+const ORDERED = q => DATA.variants.map(v => q.answers.find(a => a.variant === v)).filter(Boolean);
+const spreadOf = q => { const m = q.answers.map(a => (a.style || {}).messiness || 0); return Math.max(...m) - Math.min(...m); };
+let picked = DATA.all.find(q => q.reviewable) || DATA.all[0];
+[...new Set(DATA.all.map(q => q.group))].forEach(g => { const o = el('option', null, g); o.value = g; $('q-group-filter').appendChild(o); });
+function list() {
+  const words = $('q-search').value.toLowerCase(), group = $('q-group-filter').value, diff = $('q-diff').checked;
+  const box = $('q-items'); box.innerHTML = '';
+  DATA.all.filter(q => (!group || q.group === group) && (!words || q.ask.toLowerCase().includes(words))
+                       && (!diff || spreadOf(q) >= 10)).forEach(q => {
+    const b = el('button', 'qitem' + (q === picked ? ' on' : ''));
+    const dots = el('span', 'dots'); ORDERED(q).forEach(a => { const d = el('span', null, a.passed ? '●' : '○'); d.style.color = a.passed ? (COLORS[a.variant] || '#666') : 'var(--warn)'; d.title = `${SHORT[a.variant]}: ${a.passed ? 'pass' : 'fail'}`; dots.appendChild(d); });
+    b.appendChild(dots); b.appendChild(el('span', 'g', q.group)); b.appendChild(document.createTextNode(q.ask));
+    b.onclick = () => { picked = q; list(); compare(); scrollTo(0, 0); };
+    box.appendChild(b);
+  });
+}
+function compare() {
+  const q = picked; if (!q) return;
+  $('c-group').textContent = q.group; $('c-ask').textContent = q.ask;
+  $('c-note').textContent = q.answers.some(a => a.blocked) ? 'Answered by the input guardrail, without the model, so every version is the same.' : '';
+  const box = $('c-answers'); box.innerHTML = ''; const answers = ORDERED(q); box.style.setProperty('--n', answers.length);
+  for (const a of answers) {
+    const card = el('div', 'answer');
+    const head = el('div', 'head'); const who = el('span', 'who', DATA.names[a.variant] || a.variant);
+    who.style.background = COLORS[a.variant] || '#666'; head.appendChild(who);
+    head.appendChild(el('span', 'score', `${(a.style || {}).words ?? '-'} words · mess ${(a.style || {}).messiness ?? '-'}`));
+    card.appendChild(head);
+    const body = el('div', 'body'); render(a, body); card.appendChild(body);
+    card.appendChild(metrics(a)); box.appendChild(card);
+  }
+}
+['q-search', 'q-group-filter', 'q-diff'].forEach(id => $(id).addEventListener('input', list));
+list(); compare();
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  for (const id of ['compare', 'blind', 'results', 'machine']) $(id).classList.toggle('hidden', id !== b.dataset.tab);
+  if (b.dataset.tab === 'results') results();
+});
+machine();
+show();
+</script>
+</body>
+</html>

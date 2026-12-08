@@ -17,6 +17,9 @@ brace in a prompt that has placeholders must be doubled.
 | `checks/` | Notes sent back to the model when an answer fails a check | `src/guardrails.py` |
 | `illustrate/` | The call that picks which charts go under an answer | `src/illustrate.py` |
 | `report/` | The call that orders the plans in the opening report | `src/report.py` |
+| `router/` | Variants A and AB: the call that picks the sections a question needs | `src/routing.py` |
+| `variants/ab/` | Variant AB: sections with how-to-present moved out | `src/routing.py` |
+| `tools/` | Variant AB: how to present each tool's result, sent inside it | `src/routing.py` |
 
 Tool descriptions stay next to the tools in `src/agent.py`: they are part of each
 tool's schema.

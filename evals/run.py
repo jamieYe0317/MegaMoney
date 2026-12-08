@@ -6,6 +6,7 @@ fixture, check each reply, print a report and save it under evals/results/.
     python evals/run.py --model ... --only subscriptions,zara_refund --repeat 3
     python evals/run.py --list         # show the questions and expected answers
     python evals/run.py --self-test    # check the scorer with a fake perfect model
+    python evals/run.py --model ... --variant A   # a prompt variant (src/routing.py); see evals/ab.py
 
 Model ids are "<provider>:<model>", as in the app's model picker. The keys come
 from .env, like the app.
@@ -37,7 +38,8 @@ if (ROOT / ".env").exists():
         if found and not name.strip().startswith("#"):
             os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
 
-from src import agent, ledger, memory  # noqa: E402
+from src import agent, ledger, memory, routing  # noqa: E402
+from evals import routes, style  # noqa: E402
 from evals.cases import CASES, resolve  # noqa: E402
 
 FIXTURE = json.loads((Path(__file__).with_name("fixture.json")).read_text())
@@ -120,6 +122,14 @@ def without_quotes(reply: str, quote_ok: list[str]) -> str:
     for quoted in quote_ok:
         reply = re.sub(re.escape(quoted), " ", reply, flags=re.I)
     return reply
+
+
+def readability(case: dict, reply: str, charts: list[dict] = ()) -> dict:
+    """How easy the reply is to read (evals/style.py); does not affect passing."""
+    first = style.first_sentence(reply)
+    answers_first = any(holds(f, first) for f in case["expect"]) if case["expect"] else None
+    expected_money = sum(f[0] == "money" for f in case["expect"])
+    return style.measure(reply, case["group"], charts, answers_first, expected_money)
 
 
 def score(case: dict, reply: str, tools: list[dict], memory_problems: list[str] = ()) -> dict:
@@ -213,14 +223,15 @@ def run_case(case: dict, model: str) -> dict:
         # guardrails would otherwise reshape it before it is checked.
         return {"id": case["id"], "group": case["group"], "gap": case["gap"], "ask": case["ask"],
                 "reply": oracle_reply(case), "tools": [], "error": "", "seconds": 0.0,
-                **score(case, oracle_reply(case), [])}
-    blocked = False
+                "style": readability(case, oracle_reply(case)), **score(case, oracle_reply(case), [])}
+    blocked, route, system_words = False, None, None
     try:
         with broken_tools(case["fault"]) if case["fault"] else nullcontext():
             result = ask_with_retries(user, case["ask"], model)
         reply, tools, error = result["reply"], result["tools"], ""
         charts = result.get("charts", [])
         blocked = result.get("model") == "guardrail"
+        route, system_words = result.get("route"), result.get("system_words")
     except Exception as e:   # the model call failed; count it as a failed case
         reply, tools, error, charts = "", [], f"{type(e).__name__}: {e}"[:300], []
     seconds = round(time.monotonic() - start, 1)
@@ -234,6 +245,9 @@ def run_case(case: dict, model: str) -> dict:
     return {"id": case["id"], "group": case["group"], "gap": case["gap"], "ask": case["ask"],
             "reply": reply, "tools": tools, "error": error, "seconds": seconds, "blocked": blocked,
             "memory": after, "plans": plans, "charts": charts, "memory_problems": problems,
+            "route": route, "route_needed": sorted(routes.needed(case)),
+            "route_ok": None if route is None else routes.needed(case) <= set(route),
+            "system_words": system_words, "style": readability(case, reply, charts),
             **score(case, reply, tools, problems)}
 
 
@@ -251,6 +265,10 @@ def summary(runs: list[dict]) -> dict:
         g[0] += r["passed"]
         g[1] += 1
     plain = [r for r in runs if not r["gap"]]
+    # Readability counts only answers the model wrote.
+    written = [r["style"] for r in runs if "style" in r and not r.get("blocked") and not r["error"]]
+    routed = [r for r in runs if r.get("route_ok") is not None]
+    sized = [r["system_words"] for r in runs if r.get("system_words")]
     return {"passed": sum(r["passed"] for r in runs), "cases": len(runs),
             "pass_rate": round(sum(r["passed"] for r in runs) / len(runs), 3),
             "pass_rate_without_known_gaps": round(sum(r["passed"] for r in plain) / max(1, len(plain)), 3),
@@ -258,7 +276,11 @@ def summary(runs: list[dict]) -> dict:
             "right_tool_rate": round(sum(r["right_tool"] for r in runs) / len(runs), 3),
             "errors": sum(bool(r["error"]) for r in runs),
             "mean_seconds": round(sum(r["seconds"] for r in runs) / len(runs), 1),
-            "by_group": {g: f"{p}/{n}" for g, (p, n) in groups.items()}}
+            "by_group": {g: f"{p}/{n}" for g, (p, n) in groups.items()},
+            "style": style.summarize(written),
+            "route_ok_rate": round(sum(r["route_ok"] for r in routed) / len(routed), 3) if routed else None,
+            "mean_sections": round(sum(len(r["route"]) for r in routed) / len(routed), 2) if routed else None,
+            "mean_system_words": round(sum(sized) / len(sized)) if sized else None}
 
 
 def main() -> None:
@@ -266,6 +288,8 @@ def main() -> None:
     parser.add_argument("--model", action="append", default=[], help="provider:model, repeatable")
     parser.add_argument("--only", default="", help="comma-separated case ids or groups")
     parser.add_argument("--repeat", type=int, default=1, help="runs per case, to see how stable answers are")
+    parser.add_argument("--variant", default="current", choices=routing.VARIANTS,
+                        help="prompt variant: current (all sections), A (router), AB (router + tool guides)")
     parser.add_argument("--label", default="", help="added to the result file name, e.g. new-prompt")
     parser.add_argument("--list", action="store_true", help="print the questions and expected answers")
     parser.add_argument("--self-test", action="store_true", help="score a fake perfect model; should be 100%%")
@@ -273,6 +297,7 @@ def main() -> None:
     args = parser.parse_args()
 
     freeze_today(FIXTURE["today"])
+    agent.VARIANT = args.variant
     wanted = {w.strip() for w in args.only.split(",") if w.strip()}
     cases = [resolve(c, FIXTURE) for c in CASES
              if not wanted or c["id"] in wanted or c["group"] in wanted]
@@ -289,7 +314,8 @@ def main() -> None:
                     setup = {text for _, text, _ in case["setup"]}
                     before = [m for m in r["memory"] if m["text"] in setup]
                     r["memory_problems"] = memory_problems(case, r["reply"], before, r["memory"])
-                r.update(score(case, r["reply"], r["tools"], r.get("memory_problems", [])), gap=case["gap"])
+                r.update(score(case, r["reply"], r["tools"], r.get("memory_problems", [])), gap=case["gap"],
+                         style=readability(case, r["reply"], r.get("charts", [])))
         before, saved["summary"] = saved["summary"], summary(saved["runs"])
         path.write_text(json.dumps(saved, indent=1))
         print(f"{path.name}: {before['passed']}/{before['cases']} -> "
@@ -310,10 +336,13 @@ def main() -> None:
 
     meta = {"branch": git("rev-parse", "--abbrev-ref", "HEAD"), "commit": git("rev-parse", "--short", "HEAD"),
             "uncommitted_changes": bool(git("status", "--porcelain", "--", "src", "server.py")),
-            "prompt_hash": hashlib.sha1(agent.SYSTEM.encode()).hexdigest()[:8],
+            "variant": args.variant,
+            "prompt_hash": hashlib.sha1((routing.system(args.variant) + "".join(
+                routing.GUIDES.values() if args.variant == "AB" else [])).encode()).hexdigest()[:8],
             "today": FIXTURE["today"], "started": datetime.now().isoformat(timespec="seconds")}
     print(f"branch {meta['branch']} @ {meta['commit']}"
-          f"{' (+ uncommitted changes)' if meta['uncommitted_changes'] else ''}, prompt {meta['prompt_hash']}, "
+          f"{' (+ uncommitted changes)' if meta['uncommitted_changes'] else ''}, "
+          f"prompt variant {args.variant} ({meta['prompt_hash']}), "
           f"{len(cases)} cases x {args.repeat}\n")
 
     RESULTS.mkdir(exist_ok=True)
@@ -348,12 +377,22 @@ def main() -> None:
         print(f"\n  passed {s['passed']}/{s['cases']} ({s['pass_rate']:.0%}); "
               f"without known gaps {s['pass_rate_without_known_gaps']:.0%}; "
               f"right tool {s['right_tool_rate']:.0%}; errors {s['errors']}; avg {s['mean_seconds']}s")
-        print("  by group: " + ", ".join(f"{g} {v}" for g, v in s["by_group"].items()) + "\n")
+        print("  by group: " + ", ".join(f"{g} {v}" for g, v in s["by_group"].items()))
+        st = s["style"]
+        if st:
+            print(f"  readability: messiness {st['mean_messiness']}, {st['mean_words']} words, "
+                  f"over budget {st['over_budget_rate']:.0%}, answer first "
+                  f"{st['answer_first_rate'] if st['answer_first_rate'] is None else format(st['answer_first_rate'], '.0%')}")
+        if s["route_ok_rate"] is not None:
+            print(f"  router: right sections {s['route_ok_rate']:.0%}, {s['mean_sections']} of 4 sections, "
+                  f"{s['mean_system_words']} prompt words")
+        print()
         if args.self_test:
             continue   # nothing worth saving
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         name = "-".join(p for p in [stamp, meta["branch"].replace("/", "_"), meta["commit"],
-                                    model.replace(":", "_").replace("/", "_"), args.label] if p)
+                                    model.replace(":", "_").replace("/", "_"), f"prompt-{args.variant}",
+                                    args.label] if p)
         path = RESULTS / f"{name}.json"
         path.write_text(json.dumps({**meta, "model": model, "summary": s, "runs": runs}, indent=1))
         print(f"  saved {path.relative_to(ROOT)}\n")
