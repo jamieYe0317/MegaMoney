@@ -207,8 +207,6 @@ main.fresh .composer-wrap { flex: 1; }
                border-bottom: 2px solid transparent; margin-bottom: -1px;
                transition: color var(--dur-1) var(--ease); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
-#panel-close { display: none; margin-left: auto; background: none; border: 0; font-size: 22px; line-height: 1;
-               color: var(--muted); padding: 4px 8px; }
 .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: var(--r-pill);
          background: var(--paper-3); font-size: var(--step--2); line-height: 18px; text-align: center;
          color: var(--ink); font-variant-numeric: var(--figures); }
@@ -315,12 +313,34 @@ main.fresh .composer-wrap { flex: 1; }
 #activity time { flex: none; font-size: var(--step--2); color: var(--faint); }
 #activity .none-step { font-size: var(--step--1); color: var(--faint); }
 
+/* ---- Overview screen: the overview fills the page, the chat shrinks -------- */
+.tabs-spacer { flex: 1; }
+.ghost.small { height: 30px; padding: 0 10px; font-size: var(--step--1); align-self: center; margin-bottom: 4px; }
+.layout.dash #panel { flex: 1; width: auto; border-left: 0; overflow-y: auto; }
+/* The panel scrolls, not the tab, so the card columns can grow downward. */
+.layout.dash .tab { flex: none; overflow: visible; }
+.layout.dash .tabs { position: sticky; top: 0; z-index: 1; background: var(--soft); }
+.layout.dash main { flex: none; width: 380px; order: 2; border-left: 1px solid var(--line); }
+.layout.dash.chat-hidden main { display: none; }
+.layout.dash .tabs { padding: 10px 24px 0; }
+.layout.dash .tab { padding: 20px 24px 32px; }
+.layout.dash #tab-overview { columns: 3 300px; column-gap: 16px; }
+.layout.dash #tab-overview > * { break-inside: avoid; }
+.layout.dash #tab-overview > .hint { column-span: all; }
+.layout.dash #tab-activity, .layout.dash #tab-memory { max-width: 860px; }
+.layout.dash #log { padding: 16px 12px 8px; }
+.layout.dash #empty h2 { font-size: var(--step-1); }
+.layout.dash .chips button { font-size: var(--step--1); padding: 6px 11px; }
+.layout.dash .composer-wrap { padding: 8px 12px 10px; }
+.layout.dash #model { max-width: 110px; }
+.layout.dash .msg.user { max-width: 88%; }
+
 @media (max-width: 1000px) {
-  #panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 4; width: min(380px, 92vw);
-           box-shadow: var(--shadow-4); }
-  #panel-close { display: block; }
+  .layout.dash main { display: none; }
+  #chat-toggle { display: none; }
   header .ghost .label { display: none; }
 }
+
 
 /* ---- Charts: drawn from numbers the server computed ----------------------- */
 .viz { margin: 12px 0 4px; white-space: normal; background: var(--paper); border: 1px solid var(--line);
@@ -367,3 +387,45 @@ main.fresh .composer-wrap { flex: 1; }
          padding: 10px 16px; font-size: 14px; max-width: 90%; cursor: pointer; box-shadow: var(--shadow-2); }
 #error:empty { display: none; }
 #error.info { background: var(--paper); color: var(--ink); border-color: var(--line); }
+
+/* ---- Settings: long-term memory -------------------------------------------- */
+#settings { flex: 1; overflow-y: auto; background: var(--soft); }
+.layout.settings main { display: none; }
+.settings-col { max-width: 760px; margin: 0 auto; padding: 32px 24px 48px; }
+.settings-col h2 { font: 400 var(--step-3)/1.2 var(--serif); letter-spacing: -.015em; margin: 0 0 20px; }
+.settings-section { margin: 0 0 6px; font-size: var(--step-1); font-weight: 600; color: var(--ink); }
+.settings-intro { margin: 0 0 18px; font-size: 14px; color: var(--muted); line-height: 1.55; }
+.settings-intro b { color: var(--ink); font-weight: 600; }
+.set-form { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.set-form input, .set-form select { font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line);
+                                    border-radius: var(--r-md); background: var(--paper); color: var(--ink); }
+.set-form input:focus, .set-form select:focus { outline: none; border-color: var(--ink); }
+.cover-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.cover-fields .cover-what { flex: 1 1 220px; }
+.cover-fields .cover-merchant { flex: 1 1 180px; }
+.cover-fields .cover-amount { flex: 0 0 110px; }
+.set-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.primary.small { padding: 8px 16px; font-size: 14px; }
+.set-list .set-row { align-items: center; }
+.set-list .set-row .name { white-space: normal; }
+.set-list .set-row.paused .name { color: var(--faint); }
+.set-buttons { flex: none; display: flex; gap: 2px; }
+.set-buttons .ghost.small { margin: 0; height: 28px; }
+.ghost.danger { color: var(--red); }
+
+/* ---- Replies in Markdown: headings, bold, lists and dividers ---------------- */
+.msg.md { white-space: normal; line-height: 1.6; }
+.msg.md > :first-child { margin-top: 0; }
+.msg.md p { margin: 0 0 12px; }
+.msg.md h3 { font-size: var(--step-1); font-weight: 600; color: var(--ink); letter-spacing: -.01em;
+             margin: 22px 0 8px; line-height: 1.3; }
+.msg.md h4 { font-size: var(--step-0); font-weight: 600; color: var(--ink); margin: 16px 0 6px; }
+.msg.md hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+.msg.md ul, .msg.md ol { margin: 0 0 12px; padding-left: 22px; }
+.msg.md li { margin: 4px 0; padding-left: 2px; }
+.msg.md li.sub { margin-left: 18px; list-style-type: circle; }
+.msg.md li::marker { color: var(--muted); }
+.msg.md strong { font-weight: 600; color: var(--ink); }
+.msg.md code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft);
+               border: 1px solid var(--line); border-radius: var(--r-xs); padding: 1px 5px; }
+.msg.md .meta { line-height: normal; }
