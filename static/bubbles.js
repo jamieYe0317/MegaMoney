@@ -6,13 +6,18 @@
 //
 //   bubbleChart(spec, how) -> <svg>     spec: {title, labels, series: [{values}], logos: [url or '']}
 //   how (all optional): bare    no title above the bubbles
-//                       float   every bubble drifts a little, each on its own path
+//                       float   the bubbles are scattered loosely, differently on every load,
+//                               and each drifts a little on its own path
 //                       fill    draw only as many bubbles, biggest first, as fill the picture
-//                       onPick  onPick(label) runs when a bubble is clicked
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
   const COLORS = ['#ff8fab', '#ffb561', '#f4cf4b', '#86d39a', '#74c0fc', '#b197fc'];
   const W = 600, MAX_R = 80, MIN_R = 17, FILL_MIN_R = 24, GAP = 5, MAX_HEIGHT = 300;
+  // Floating bubbles are scattered: each keeps its own distance, about 1 to 2.5 times the
+  // floating gap, and may settle up to half again as far out as the nearest free spot.
+  // At this height the scatter covers about 1.3 times the ground a tight cluster does,
+  // with the bubbles the same size.
+  const FLOAT_HEIGHT = 290, LOOSE = {near: 1.05, far: 2.45, stray: 1.5};
   const INK = '#2b2a26', HAND = '"Chalkboard SE", "Bradley Hand", "Comic Sans MS", "Segoe Print", cursive';
   // Every rough.js fill pattern, each with the spacing and line weight that suit it.
   const PATTERNS = [{fillStyle: 'solid'},
@@ -35,7 +40,6 @@
     .bubble-svg .bubble { transform-box: fill-box; transform-origin: center; opacity: 0;
                           animation: bubble-in .45s cubic-bezier(.2, .9, .3, 1.2) forwards; animation-delay: var(--d, 0s); }
     @keyframes bubble-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
-    .bubble-svg .pick { cursor: pointer; }
     .bubble-svg .drift { animation: bubble-drift var(--t, 5s) ease-in-out var(--at, 0s) infinite alternate; }
     @keyframes bubble-drift { from { transform: translate(calc(-1 * var(--dx, 3px)), var(--dy, 5px)); }
                               to { transform: translate(var(--dx, 3px), calc(-1 * var(--dy, 5px))); } }
@@ -56,15 +60,18 @@
 
   // Biggest first; each next bubble is set against one already down, in the free
   // spot nearest the middle. The cluster is kept wider than tall to suit the page.
-  function pack(radii, gap) {
-    const placed = [];
+  // With `loose`, the distance each bubble keeps and how near the middle it settles
+  // are drawn at random, so the cluster has an uneven edge and no two loads match.
+  function pack(radii, gap, loose) {
+    const placed = [], between = (a, b) => a + Math.random() * (b - a);
     for (const r of radii) {
+      const apart = loose ? gap * between(loose.near, loose.far) : gap;
       let best = placed.length ? null : {x: 0, y: 0, r};
       for (const p of placed)
         for (let a = 0; a < 360; a += 5) {
-          const d = p.r + r + gap, x = p.x + d * Math.cos(a * Math.PI / 180), y = p.y + d * Math.sin(a * Math.PI / 180);
-          if (placed.some(q => Math.hypot(q.x - x, q.y - y) < q.r + r + gap - 0.01)) continue;
-          const far = 0.4 * x * x + y * y;
+          const d = p.r + r + apart, x = p.x + d * Math.cos(a * Math.PI / 180), y = p.y + d * Math.sin(a * Math.PI / 180);
+          if (placed.some(q => Math.hypot(q.x - x, q.y - y) < q.r + r + apart - 0.01)) continue;
+          const far = (0.4 * x * x + y * y) * (loose ? between(1, loose.stray) : 1);
           if (!best || far < best.far) best = {x, y, r, far};
         }
       placed.push(best);
@@ -92,13 +99,13 @@
     // Floating bubbles stand twice as far apart, plus the room two neighbours
     // take when they drift toward each other.
     const spots = pack(order.map(i => Math.max(how.fill ? 0 : MIN_R, MAX_R * Math.sqrt(values[i] / max))),
-                       how.float ? 2 * GAP + 8 : GAP);
+                       how.float ? 2 * GAP + 8 : GAP, how.float && LOOSE);
     // The cluster is drawn as large as the picture allows (fill the width, within reason).
     const fitted = n => {
       const part = spots.slice(0, n);
       const x0 = Math.min(...part.map(p => p.x - p.r)), x1 = Math.max(...part.map(p => p.x + p.r));
       const y0 = Math.min(...part.map(p => p.y - p.r)), y1 = Math.max(...part.map(p => p.y + p.r));
-      return {x0, x1, y0, y1, k: Math.min(1.4, (W - 16) / (x1 - x0), MAX_HEIGHT / (y1 - y0))};
+      return {x0, x1, y0, y1, k: Math.min(1.4, (W - 16) / (x1 - x0), (how.float ? FLOAT_HEIGHT : MAX_HEIGHT) / (y1 - y0))};
     };
     // Filling the picture: every bubble added shrinks the rest to make room, so
     // bubbles are added, biggest first, until the next one would be too small to read.
@@ -130,13 +137,6 @@
       }
       const g = drift.appendChild(node('g', {class: 'bubble'}));
       g.style.setProperty('--d', `${(0.05 * at).toFixed(2)}s`);
-      if (how.onPick) {
-        g.classList.add('pick');
-        g.setAttribute('tabindex', 0); g.setAttribute('role', 'button');
-        g.setAttribute('aria-label', `${label}: ${exact(values[i])}`);
-        g.onclick = () => how.onPick(label);
-        g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); how.onPick(label); } };
-      }
       g.appendChild(node('title', {}, `${label}: ${exact(values[i])}`));
       // No logo (or one that fails to load): a circle drawn by hand in the next
       // pattern, with the name and the amount written inside.

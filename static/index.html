@@ -94,10 +94,9 @@
       <div id="log" hidden><div class="col" id="messages"></div></div>
       <div id="empty">
         <div id="spent" hidden><div id="spent-chart"></div></div>
-        <h2>What do you want to know about your money?</h2>
+        <h2>Where does your money go?</h2>
         <div class="chips">
           <button>What am I paying for every month?</button>
-          <button>How much did I spend last month, by category?</button>
           <button>Is there any money I could get back?</button>
           <button>What are my biggest money red flags?</button>
         </div>
@@ -1079,8 +1078,7 @@ function drawSpent(spec) {
   const key = JSON.stringify(spec || null);
   if (key === spentDrawn) return;
   spentDrawn = key;
-  const chart = spec && window.bubbleChart?.(spec, {bare: true, float: true, fill: true,
-    onPick: label => ask(`What did I spend at ${label} in the last 30 days?`)});
+  const chart = spec && window.bubbleChart?.(spec, {bare: true, float: true, fill: true});
   $('spent').hidden = !chart;
   $('spent-chart').replaceChildren(...(chart ? [chart] : []));
 }
