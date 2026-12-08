@@ -250,3 +250,26 @@ def test_a_date_the_agent_searched_for_may_be_quoted(user, fake):
     result, chat = fake(user, [[("search_transactions", {"terms": ["netflix"], "start_date": start})],
                                f"Since {start} you paid Netflix once."], "netflix in the last 30 days?")
     assert not getattr(chat, "notes", []) and start in result["reply"]
+
+
+DSML = ('<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="search_transactions">\n'
+        '<｜｜DSML｜｜ parameter name="terms" string="false">["Overdraft Fee"]</｜｜DSML｜｜ parameter>\n'
+        '</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>')
+
+
+def test_a_lookup_written_as_text_past_the_limit_is_sent_back_and_fixed(user, fake):
+    """DeepSeek, its tools taken away after MAX_TOOL_CALLS, writes its next call as
+    markup. The user must never see it: the model gets one more try, tools still off."""
+    script = [[("recurring_charges", {"x": i})] for i in range(agent.MAX_TOOL_CALLS)]
+    result, chat = fake(user, script + [DSML, "I could not check every fee: the lookups failed."])
+    assert len(result["tools"]) == agent.MAX_TOOL_CALLS
+    assert "DSML" not in result["reply"] and result["reply"].startswith("I could not check every fee")
+    assert len(chat.notes) == 1 and "lookup written out as text" in chat.notes[0]
+    assert chat.allowed[-2:] == [False, False]
+    assert any("lookup as text" in c["summary"] for c in result["checks"])
+
+
+def test_a_lookup_written_as_text_twice_is_replaced(user, fake):
+    result, _ = fake(user, [DSML, '<tool_call>{"name": "net_worth", "arguments": {}}</tool_call>'])
+    assert result["reply"].startswith("I could not put together an answer")
+    assert any("still a lookup written as text" in c["summary"] for c in result["checks"])

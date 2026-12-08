@@ -257,12 +257,28 @@ CLAIMED_SAVE = re.compile(
     r"|\bI'll remember\b|\b(?:saved|noted) (?:that|this|it)\b|\bsaved (?:to|in) (?:your )?memory\b", re.I)
 UNSAVED_NOTE = prompts.load("checks/unsaved-memory")
 BROKEN_NOTE = prompts.load("checks/broken-answer")
+TOOL_CALL_NOTE = prompts.load("checks/tool-call-text")
 REWRITE_NOTE = prompts.load("checks/rewrite")
 
 
 def claims_saved(reply: str) -> bool:
     """Whether the reply says it saved something to memory."""
     return bool(CLAIMED_SAVE.search(reply))
+
+
+# A tool call the model wrote out as text instead of making it. DeepSeek does
+# this when its tools are taken away (past MAX_TOOL_CALLS): <｜DSML｜ invoke
+# name="..."> markup. Other models use <tool_call>, <function_calls> or a bare
+# {"name": ..., "arguments": ...}.
+TOOL_CALL_TEXT = re.compile(
+    r"[｜|]\s*DSML\s*[｜|]"
+    r"|<\s*/?\s*(?:tool_calls?|function_calls?|invoke)\b"
+    r'|\{\s*"(?:name|tool|function)"\s*:\s*"\w+"\s*,\s*"(?:arguments|args|parameters)"\s*:', re.I)
+
+
+def tool_call_text(reply: str) -> bool:
+    """Whether the reply holds a tool call written as text, which the user would see as code."""
+    return bool(TOOL_CALL_TEXT.search(reply))
 
 
 def too_short(reply: str) -> bool:

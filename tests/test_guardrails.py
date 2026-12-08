@@ -112,3 +112,13 @@ def test_save_claims_and_broken_replies_are_spotted():
     assert g.claims_saved("Got it. I've saved your budget.") and g.claims_saved("I'll remember that.")
     assert not g.claims_saved("You saved $40 on groceries compared to last month.")
     assert g.too_short("oz") and g.too_short("") and not g.too_short("You spent $12.")
+
+
+def test_tool_calls_written_as_text_are_recognised():
+    from src import guardrails
+    for leaked in ('<｜｜DSML｜｜ invoke name="find_leaks">', "<tool_call>", "<function_calls>",
+                   '</invoke>', '{"name": "net_worth", "arguments": {}}'):
+        assert guardrails.tool_call_text(leaked), leaked
+    for fine in ("Your last Starbucks charge was $6.45.", "I'd invoke your bank's fee waiver.",
+                 'The merchant line says "TOOL CALL CENTER".', "A | B | C table-like line"):
+        assert not guardrails.tool_call_text(fine), fine
