@@ -188,7 +188,11 @@ def ask_with_retries(user: dict, ask: str, model: str) -> dict:
 
 
 def run_case(case: dict, model: str) -> dict:
-    user = copy.deepcopy(FIXTURE["user"])
+    if case["persona"]:   # Jordan, the made-up overspender, as of the fixture's today
+        from evals.persona import build
+        user = {**build(date.fromisoformat(FIXTURE["today"])), "chat": []}
+    else:
+        user = copy.deepcopy(FIXTURE["user"])
     user["chat"] = case["history"]
     # The fixture holds the full history; say so, or newer code tells the model it is partial.
     user["bank"]["status"] = case["status"]
