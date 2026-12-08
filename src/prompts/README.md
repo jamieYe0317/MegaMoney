@@ -27,13 +27,14 @@ Put together in `src/agent.py` in this order, joined by an empty line:
 
 1. `agent/role.md`: who the agent is, the dates on file, the ledger map, memory
    (`agent/partial-history.md` is added while the bank is still sending history)
-2. `agent/answering.md`: from question to lookups to answer
-3. `agent/layout.md`: where charts go between paragraphs
-4. `agent/questions.md`: how each kind of question is looked up
-5. `agent/memory.md`: saving, recalling, forgetting
-6. `agent/planning.md`: budgets, goals, bills, habits, charts
-7. `advisor/advisor.md`: when to advise, and the graph of advice topics
-8. `agent/rules.md`: what must always hold
+2. `agent/voice.md`: the persona and how long each kind of answer may be
+3. `agent/answering.md`: from question to lookups to answer
+4. `agent/layout.md`: where charts go between paragraphs
+5. `agent/questions.md`: how each kind of question is looked up
+6. `agent/memory.md`: saving, recalling, forgetting
+7. `agent/planning.md`: budgets, goals, bills, habits, charts
+8. `advisor/advisor.md`: when to advise, and the graph of advice topics
+9. `agent/rules.md`: what must always hold
 
 ## The advisor
 

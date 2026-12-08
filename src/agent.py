@@ -38,7 +38,7 @@ PROVIDERS = {
 
 # Every prompt is a file under src/prompts/ (its README.md is the index). The system
 # prompt is these parts in this order, joined by an empty line.
-SYSTEM = prompts.load("agent/role", "agent/answering", "agent/layout", "agent/questions", "agent/memory",
+SYSTEM = prompts.load("agent/role", "agent/voice", "agent/answering", "agent/layout", "agent/questions", "agent/memory",
                       "agent/planning", "advisor/advisor", "agent/rules")
 PARTIAL = " " + prompts.load("agent/partial-history")
 
