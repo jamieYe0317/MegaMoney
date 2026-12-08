@@ -144,6 +144,28 @@ def test_dashboard_uses_corrections(client, today):
     assert fix["after"]["category"] == "GENERAL_SERVICES_EDUCATION"
 
 
+def test_opening_report_needs_a_bank_then_returns_its_findings(client, today):
+    assert client.get("/api/report").status_code == 409
+    link_bank(today)
+    r = client.get("/api/report").json()
+    assert {f["id"] for f in r["findings"]} >= {"flow", "where", "repeating"}
+    assert r["suggestions"] and r["coverage"]["transactions"] > 0
+
+
+def test_opening_report_uses_corrections(client, today):
+    link_bank(today)
+    before = client.get("/api/report").json()
+    with store.edit() as db:
+        from src import memory
+        memory.remember(db["users"]["tester"], "correction", "That is tuition.",
+                        merchant="Columbia Gas", category="GENERAL_SERVICES_EDUCATION")
+    after = client.get("/api/report").json()
+    categories = {r["label"] for r in next(
+        f for f in after["findings"] if f["id"] == "where")["evidence"]["rows"]}
+    assert "General services" in categories
+    assert before != after
+
+
 def test_memory_notes_can_be_added_and_deleted(client, today):
     link_bank(today)
     d = client.post("/api/memory/add", json={"text": "Saving for a trip in June."}).json()
