@@ -148,7 +148,7 @@ def test_opening_report_needs_a_bank_then_returns_its_findings(client, today):
     assert client.get("/api/report").status_code == 409
     link_bank(today)
     r = client.get("/api/report").json()
-    assert {f["id"] for f in r["findings"]} >= {"flow", "where", "repeating"}
+    assert {f["id"] for f in r["findings"]} >= {"flow", "where", "commitments"}
     assert r["suggestions"] and r["coverage"]["transactions"] > 0
 
 

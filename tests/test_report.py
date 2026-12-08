@@ -33,39 +33,49 @@ def test_where_figure_is_the_spending_summary_total(user, found):
     assert found["where"]["figure"] == ledger.spending_summary(user, start, end)["spending_total"]
 
 
-def test_repeating_figure_is_the_active_recurring_total(user, found):
-    assert found["repeating"]["figure"] == ledger.recurring_charges(user)["monthly_total_active"]
+def test_commitments_figure_is_the_active_recurring_total(user, found):
+    assert found["commitments"]["figure"] == ledger.recurring_charges(user)["monthly_total_active"]
 
 
-def test_errors_figure_is_the_fees_and_doubles_the_leak_tool_found(user, found):
+def test_price_rises_ride_along_with_the_subscriptions_they_hide_in(user, found):
+    # The fixture raises Netflix by $2.50 a month: a year of that is $30.
+    aside = found["commitments"]["aside"]
+    assert aside["figure"] == pytest.approx(30.42, abs=0.01)
+    assert "Netflix" in aside["evidence"]["rows"][0]["label"]
+
+
+def test_costs_figure_is_the_top_habit_flag_s_yearly_cost(user, found):
+    flags = [f for f in planning.spending_habits(user)["flags"] if f["flag"] in planning.HABITS]
+    assert found["costs"]["figure"] == flags[0]["yearly_cost"]
+
+
+def test_recoverable_money_rides_along_with_the_habit(user, found):
     leaks = ledger.find_leaks(user, *report._window(user))
-    assert found["errors"]["figure"] == round(
+    assert found["costs"]["aside"]["figure"] == round(
         leaks["bank_fees"]["total"] + leaks["possible_duplicate_charges"]["total"], 2)
 
 
-def test_rises_figure_is_a_year_of_the_increase_not_one_charge(user, found):
-    # The fixture raises Netflix by $2.50 a month: a year of that is $30.
-    assert found["rises"]["figure"] == pytest.approx(30.42, abs=0.01)
-    assert "Netflix" in found["rises"]["evidence"]["rows"][0]["label"]
-
-
-def test_habit_figure_is_the_top_habit_flag_s_yearly_cost(user, found):
-    flags = [f for f in planning.spending_habits(user)["flags"] if f["flag"] in planning.HABITS]
-    assert found["habit"]["figure"] == flags[0]["yearly_cost"]
+def test_the_report_is_short_enough_to_finish(user):
+    # Four findings and the plans: a report nobody reaches the end of is not
+    # a report. Anything that cannot earn a card rides along beside one.
+    assert len(report.findings(user)) <= 4
 
 
 # ---- Evidence --------------------------------------------------------------------
 
-def test_every_finding_shows_the_rows_behind_its_figure(found):
+def test_every_figure_shows_the_rows_behind_it(found):
     for finding in found.values():
-        assert finding["evidence"]["rows"], f"{finding['id']} has a figure with nothing under it"
-        assert finding["evidence"]["caption"]
+        for part in (finding, finding.get("aside")):
+            if not part:
+                continue
+            assert part["evidence"]["rows"], f"{finding['id']} has a figure with nothing under it"
+            assert part["evidence"]["caption"]
 
 
 def test_a_long_evidence_list_reports_what_it_left_out(found):
-    # 200-odd coffees cannot all be listed, so the step says how many are missing.
-    assert found["habit"]["evidence"]["more"] > 0
-    assert len(found["habit"]["evidence"]["rows"]) == report.EVIDENCE_ROWS
+    # 200-odd coffees cannot all be listed, so the card says how many are missing.
+    assert found["costs"]["evidence"]["more"] > 0
+    assert len(found["costs"]["evidence"]["rows"]) == report.EVIDENCE_ROWS
 
 
 def test_shown_rows_and_the_remainder_add_up_to_the_figure(found):
@@ -89,7 +99,7 @@ def test_a_ledger_with_no_transactions_gives_an_empty_report(user):
                                                 "months": 0}}
 
 
-def test_a_ledger_with_no_fees_or_doubles_drops_that_step(user):
+def test_a_ledger_with_no_fees_or_doubles_drops_that_figure(user):
     for t in list(user["transactions"].values()):
         if t["category"] == "BANK_FEES":
             del user["transactions"][t["id"]]
@@ -98,7 +108,21 @@ def test_a_ledger_with_no_fees_or_doubles_drops_that_step(user):
         for t in [t for t in user["transactions"].values()
                   if t["merchant"] == pair["merchant"] and t["date"] in pair["dates"]]:
             del user["transactions"][t["id"]]
-    assert "errors" not in {f["id"] for f in report.findings(user)}
+    costs = next(f for f in report.findings(user) if f["id"] == "costs")
+    assert "aside" not in costs
+
+
+def test_a_part_with_nothing_to_say_promotes_the_other_one(user):
+    # No habit flags, so the money-back figure leads the card instead of
+    # riding along behind one.
+    for t in user["transactions"].values():
+        if planning._habit(t):
+            t["merchant"] = "Hardware Store"
+            t["description"] = "Hardware Store"
+            t["subcategory"] = "HOME_IMPROVEMENT_HARDWARE"
+    costs = next(f for f in report.findings(user) if f["id"] == "costs")
+    assert costs["title"] == "Money you may be able to get back"
+    assert "aside" not in costs
 
 
 def test_a_figure_under_the_threshold_is_not_worth_a_step(user):
