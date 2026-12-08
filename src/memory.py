@@ -19,6 +19,10 @@ Three kinds of memory, all saved in the user's record (user["memory"]):
               then leaves the covered part out of its judgments. Totals are
               never changed: the money did leave the account.
 
+The user can edit and pause memories on the Settings page (update). A paused
+memory is kept but used nowhere: not in the prompt, not applied to the data,
+not counted as a reimbursement, until it is resumed.
+
 Retrieval is by words, not by meaning: a memory is relevant when it shares
 words with the question (merchant, category, its text). Memories here are
 short facts about named merchants and categories, so exact word overlap finds
@@ -85,8 +89,13 @@ def _relabel(t: dict, m: dict) -> dict:
     return row
 
 
+def active(user: dict, kind: str) -> list[dict]:
+    """The memories of a kind that are in use: everything but the paused ones."""
+    return [m for m in user.get("memory", []) if m["kind"] == kind and not m.get("paused")]
+
+
 def corrections(user: dict) -> list[dict]:
-    return [m for m in user.get("memory", []) if m["kind"] == "correction"]
+    return active(user, "correction")
 
 
 def view(user: dict) -> dict:
@@ -134,9 +143,7 @@ def relevant(user: dict, question: str, limit: int = 6, kind: str = "note") -> l
     """The memories of a kind that share words with the question, best first."""
     asked = _words(question)
     scored = []
-    for m in user.get("memory", []):
-        if m["kind"] != kind:
-            continue
+    for m in active(user, kind):
         score = len(asked & _memory_words(m))
         if score:
             scored.append((score, m["at"], m))
@@ -153,9 +160,9 @@ def prompt_block(user: dict, question: str) -> tuple[str, list[dict]]:
     fixes, notes = corrections(user), relevant(user, question)
     if not user.get("memory"):
         return "Nothing saved yet.", []
-    profile = [m for m in user["memory"] if m["kind"] == "profile"]
+    profile = active(user, "profile")
     lines = [f"[{m['id']}] ({m['kind']}) {describe(user, m)}" for m in profile + fixes + notes]
-    rest = sum(m["kind"] == "note" for m in user["memory"]) - len(notes)
+    rest = len(active(user, "note")) - len(notes)
     if rest:
         lines.append(f"{rest} other note{'' if rest == 1 else 's'} saved that do not match this "
                      "question's words: call recall if one might matter.")
@@ -181,6 +188,8 @@ def public(user: dict) -> list[dict]:
         entry = {"id": m["id"], "kind": m["kind"], "text": m["text"], "at": m["at"]}
         if m.get("covers"):
             entry["covers"] = _covers_text(m["covers"])
+            entry["cover"] = dict(m["covers"])      # the fields, for the edit form
+        entry["paused"] = bool(m.get("paused"))
         if m["kind"] == "correction":
             entry.update(applied=matched(user, m), **_changes(user, m))
         out.append(entry)
@@ -188,6 +197,22 @@ def public(user: dict) -> list[dict]:
 
 
 # ---- Tools ---------------------------------------------------------------------
+
+def _cover(habit: str = "", merchant: str = "", per_week=None, monthly_amount=None) -> dict:
+    """A checked cover (what is paid back, and how much), or {"error": ...}."""
+    try:
+        per_week, monthly = float(per_week or 0), float(monthly_amount or 0)
+    except (TypeError, ValueError):
+        return {"error": "A cover's amount must be a number."}
+    if not (habit or merchant):
+        return {"error": "A cover needs covers_habit or covers_merchant: what is paid back."}
+    if per_week <= 0 and monthly <= 0:
+        return {"error": "A cover needs covers_per_week or covers_monthly_amount above 0, "
+                         "as the user said it."}
+    return {k: v for k, v in {"habit": habit, "merchant": str(merchant or "").strip()[:60],
+                              "per_week": round(per_week, 2) if per_week > 0 else None,
+                              "monthly_amount": round(monthly, 2) if monthly > 0 else None}.items() if v}
+
 
 def remember(user: dict, kind: str, text: str, merchant: str = "", match: str = "",
              amount: float | None = None, date: str = "", category: str = "", rename: str = "",
@@ -224,17 +249,10 @@ def remember(user: dict, kind: str, text: str, merchant: str = "", match: str = 
         if sum(old["kind"] == "profile" for old in memory) >= MAX_PROFILE:
             return {"error": f"The profile is full ({MAX_PROFILE} facts). Ask the user which to forget."}
         if covers_habit or covers_merchant or covers_per_week or covers_monthly_amount:
-            per_week = float(covers_per_week or 0)
-            monthly = float(covers_monthly_amount or 0)
-            if not (covers_habit or covers_merchant):
-                return {"error": "A cover needs covers_habit or covers_merchant: what is paid back."}
-            if per_week <= 0 and monthly <= 0:
-                return {"error": "A cover needs covers_per_week or covers_monthly_amount above 0, "
-                                 "as the user said it."}
-            m["covers"] = {k: v for k, v in {"habit": covers_habit, "merchant": covers_merchant.strip()[:60],
-                                             "per_week": round(per_week, 2) if per_week > 0 else None,
-                                             "monthly_amount": round(monthly, 2) if monthly > 0 else None}.items()
-                           if v}
+            cover = _cover(covers_habit, covers_merchant, covers_per_week, covers_monthly_amount)
+            if "error" in cover:
+                return cover
+            m["covers"] = cover
     else:
         m["keywords"] = [str(k).lower()[:30] for k in (keywords or [])][:10]
     duplicate = next((old for old in memory if old["kind"] == kind and old["text"].lower() == text.lower()), None)
@@ -256,7 +274,8 @@ def recall(user: dict, query: str = "") -> dict:
     else:
         hits = list(memory)
     return {"count": len(hits), "total_saved": len(memory),
-            "memories": [{"id": m["id"], "kind": m["kind"], "text": describe(user, m), "saved": m["at"][:10]}
+            "memories": [{"id": m["id"], "kind": m["kind"], "saved": m["at"][:10],
+                          "text": describe(user, m) + (" (paused)" if m.get("paused") else "")}
                          for m in reversed(hits[-25:])]}
 
 
@@ -267,3 +286,37 @@ def forget(user: dict, id: str) -> dict:
         return {"error": f"No memory with id {id}. Call recall to find the id."}
     memory.remove(found)
     return {"forgotten": True, "id": id, "text": found["text"]}
+
+
+def update(user: dict, id: str, text: str | None = None, paused: bool | None = None,
+           covers_habit: str = "", covers_merchant: str = "", covers_per_week: float | None = None,
+           covers_monthly_amount: float | None = None, remove_cover: bool = False) -> dict:
+    """Edit a memory from the Settings page: its text, a profile fact's cover,
+    or whether it is paused. Checked first, so a bad edit changes nothing."""
+    found = next((m for m in user.get("memory", []) if m["id"] == id), None)
+    if not found:
+        return {"error": f"No memory with id {id}."}
+    changes = {}
+    if text is not None:
+        text = " ".join(str(text).split())
+        if found["kind"] == "correction":
+            return {"error": "A correction's text describes its rule: delete it and ask the chat for a new one."}
+        if not text or len(text) > MAX_TEXT:
+            return {"error": f"text must be 1 to {MAX_TEXT} characters."}
+        changes["text"] = text
+    if covers_habit or covers_merchant or covers_per_week or covers_monthly_amount:
+        if found["kind"] != "profile":
+            return {"error": "Only a profile fact can say some spending is paid back."}
+        cover = _cover(covers_habit, covers_merchant, covers_per_week, covers_monthly_amount)
+        if "error" in cover:
+            return cover
+        changes["covers"] = cover
+    found.update(changes)
+    if remove_cover:
+        found.pop("covers", None)
+    if paused is not None:
+        if paused:
+            found["paused"] = True
+        else:
+            found.pop("paused", None)
+    return {"updated": True, "id": id, "text": found["text"], "paused": bool(found.get("paused"))}

@@ -63,12 +63,13 @@
     <span class="spacer"></span>
     <button id="sync" class="ghost" title="Get new transactions from your bank">
       <span class="icon" aria-hidden="true">↻</span><span class="label">Sync</span></button>
-    <button id="panel-toggle" class="ghost" aria-pressed="true" aria-controls="panel" title="Show or hide the overview">
+    <button id="panel-toggle" class="ghost" aria-controls="panel" title="Switch between the chat and the full overview">
       <span class="icon" aria-hidden="true">▤</span><span class="label">Overview</span></button>
     <div class="menu">
       <button id="account-button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Account"></button>
       <div id="account-menu" class="dropdown" role="menu" hidden>
         <div class="signed-in">Signed in as <b class="who"></b></div>
+        <button role="menuitem" id="open-settings">Settings</button>
         <button role="menuitem" id="replay-report">Opening report</button>
         <button role="menuitem" class="clear-history">Clear chat history</button>
         <button role="menuitem" class="logout">Log out</button>
@@ -106,7 +107,8 @@
         <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
         <button role="tab" data-tab="activity" aria-selected="false">Activity<span class="count" id="activity-count" hidden></span></button>
         <button role="tab" data-tab="memory" aria-selected="false">Memory<span class="count" id="memory-count" hidden></span></button>
-        <button id="panel-close" aria-label="Close panel">×</button>
+        <span class="tabs-spacer"></span>
+        <button id="chat-toggle" class="ghost small" title="Show or hide the chat beside the overview">Hide chat</button>
       </div>
       <section class="tab" id="tab-overview" role="tabpanel">
         <p class="hint">Click any row to ask about it.</p>
@@ -116,12 +118,6 @@
           <div class="range" id="data-range"></div>
           <p class="status" id="data-synced"></p>
           <p class="warn" id="data-partial" hidden>Your bank is still sending older history. Answers may miss earlier months.</p>
-        </div>
-        <div class="card">
-          <h3>Next 14 days <span id="upcoming-total"></span></h3>
-          <div id="upcoming-warnings"></div>
-          <ul class="rows" id="upcoming"></ul>
-          <p class="next-in" id="next-in"></p>
         </div>
         <div class="card" id="flags-card">
           <h3>Red flags</h3>
@@ -137,7 +133,6 @@
           <ul class="rows" id="budgets"></ul>
         </div>
         <div class="card"><h3>Goals</h3><ul class="rows" id="goals"></ul></div>
-        <div class="card"><h3>Accounts</h3><ul class="rows" id="accounts"></ul></div>
         <div class="card">
           <h3>Spending by month</h3>
           <div class="bars" id="months"></div>
@@ -180,6 +175,30 @@
         <ol id="activity"></ol>
       </section>
     </aside>
+
+    <section id="settings" hidden aria-labelledby="settings-title">
+      <div class="settings-col">
+        <h2 id="settings-title">Settings</h2>
+        <h3 class="settings-section">Long-term memory</h3>
+        <p class="settings-intro">What MegaMoney keeps between conversations. Your <b>profile</b> is read in every
+          conversation. <b>Notes</b> are used when a question is about them. <b>Corrections</b> change how your
+          transactions are labeled. Pause one to stop using it without deleting it.</p>
+
+        <div class="card">
+          <h3>Add a profile fact</h3>
+          <form id="profile-add" class="set-form">
+            <input id="profile-text" maxlength="300" autocomplete="off"
+                   placeholder="I get paid $2,150 every two weeks">
+            <div class="cover-fields" id="profile-cover"></div>
+            <div class="set-actions"><button type="submit" class="primary small" id="profile-save">Save fact</button></div>
+          </form>
+        </div>
+
+        <div class="card"><h3>Profile <span id="set-profile-count"></span></h3><ul class="rows set-list" id="set-profile"></ul></div>
+        <div class="card"><h3>Notes <span id="set-note-count"></span></h3><ul class="rows set-list" id="set-note"></ul></div>
+        <div class="card"><h3>Corrections <span id="set-correction-count"></span></h3><ul class="rows set-list" id="set-correction"></ul></div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -493,9 +512,53 @@ function addMessage(role, text, tools, model, memories, checks, charts) {
   return message;
 }
 
+// ---- Markdown: the small part replies use (### headings, **bold**, *italic*,
+// `code`, - and 1. lists, --- dividers). Built as DOM nodes, never as HTML,
+// so text from the model or a bank line can't inject markup.
+function inline(parent, text) {
+  for (const part of text.split(/(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\s][^*]*\*)/g)) {
+    if (!part) continue;
+    if (/^(\*\*|__).+\1$/.test(part)) parent.appendChild(el('strong', '', part.slice(2, -2)));
+    else if (/^`.+`$/.test(part)) parent.appendChild(el('code', '', part.slice(1, -1)));
+    else if (/^\*.+\*$/.test(part)) parent.appendChild(el('em', '', part.slice(1, -1)));
+    else parent.appendChild(document.createTextNode(part));
+  }
+  return parent;
+}
+
+function markdown(text) {
+  const out = document.createDocumentFragment();
+  let para = null, list = null;
+  const end = () => { para = null; list = null; };
+  for (const raw of (text || '').split('\n')) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { end(); continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { end(); out.appendChild(el('hr')); continue; }
+    if ((m = line.match(/^\s*(#{1,6})\s+(.*)$/))) {
+      end(); out.appendChild(inline(el(m[1].length >= 4 ? 'h4' : 'h3'), m[2].replace(/\s*#+$/, ''))); continue;
+    }
+    const bullet = line.match(/^(\s*)[-*•]\s+(.*)$/), number = line.match(/^(\s*)\d+[.)]\s+(.*)$/);
+    if (bullet || number) {
+      const tag = bullet ? 'ul' : 'ol', [, indent, body] = bullet || number;
+      if (!list || list.tagName.toLowerCase() !== tag) { para = null; list = out.appendChild(el(tag)); }
+      inline(list.appendChild(el('li', indent.length >= 2 ? 'sub' : '')), body);
+      continue;
+    }
+    if (list && /^\s{2,}\S/.test(raw)) {        // a wrapped line of the last item
+      inline(list.lastChild, ' ' + line.trim()); continue;
+    }
+    list = null;
+    if (para) para.appendChild(el('br')); else para = out.appendChild(el('p'));
+    inline(para, line);
+  }
+  return out;
+}
+
 // The reply, then a gray line naming the model and the lookups it made.
 function fillMessage(message, text, tools, model, memories, checks, charts) {
-  message.textContent = text;
+  if (message.classList.contains('user')) message.textContent = text;
+  else { message.replaceChildren(markdown(text)); message.classList.add('md'); }
   for (const spec of charts || []) message.appendChild(drawChart(spec));
   const lookups = [...(memories?.length ? [recallStep(memories)] : []), ...(tools || []), ...(checks || [])];
   if (!model && !lookups.length) return;
@@ -615,7 +678,7 @@ function activityEntry(question, at, index) {
 // Scroll the chat to a question and flash it.
 function jumpTo(bubble) {
   if (!bubble) return;
-  if (narrow()) showPanel(false);
+  if (!chatShown()) setView(narrow() ? 'chat' : 'dash', true);
   bubble.scrollIntoView({behavior: 'smooth', block: 'center'});
   bubble.classList.remove('flash'); void bubble.offsetWidth; bubble.classList.add('flash');
 }
@@ -708,22 +771,40 @@ function selectTab(name) {
 for (const tab of all('.tabs [data-tab]')) tab.onclick = () => selectTab(tab.dataset.tab);
 
 const narrow = () => matchMedia('(max-width: 1000px)').matches;
-function showPanel(open) {
-  $('panel').hidden = !open;
-  $('panel-toggle').setAttribute('aria-pressed', open);
-  if (!narrow()) localStorage.setItem('megamoney-panel', open ? 'open' : 'closed');
+// Two screens: the chat on its own, or the overview filling the screen with the
+// chat squeezed into a narrow column beside it (which can be hidden too).
+// Settings is a third screen, opened from the account menu.
+function setView(view, chat = localStorage.getItem('megamoney-chat') !== 'hidden') {
+  const dash = view === 'dash';
+  const layout = document.querySelector('.layout');
+  layout.classList.toggle('dash', dash);
+  layout.classList.toggle('chat-hidden', dash && !chat);
+  layout.classList.toggle('settings', view === 'settings');
+  $('panel').hidden = !dash;
+  $('settings').hidden = view !== 'settings';
+  // One button, two jobs: it names the screen it switches to.
+  const toChat = view !== 'chat';
+  $('panel-toggle').querySelector('.icon').textContent = toChat ? '❝' : '▤';
+  $('panel-toggle').querySelector('.label').textContent = toChat ? 'Chat' : 'Overview';
+  $('chat-toggle').textContent = chat ? 'Hide chat' : 'Show chat';
+  if (view !== 'settings') localStorage.setItem('megamoney-view', view);
+  localStorage.setItem('megamoney-chat', chat ? 'shown' : 'hidden');
 }
-$('panel-toggle').onclick = () => showPanel($('panel').hidden);
-$('panel-close').onclick = () => showPanel(false);
-// Becoming narrow closes the drawer; becoming wide brings back the saved choice.
-matchMedia('(max-width: 1000px)').addEventListener('change', event =>
-  showPanel(!event.matches && localStorage.getItem('megamoney-panel') !== 'closed'));
-showPanel(!narrow() && localStorage.getItem('megamoney-panel') !== 'closed');
+const inDash = () => document.querySelector('.layout').classList.contains('dash');
+const chatShown = () => inDash() && !narrow() && !document.querySelector('.layout').classList.contains('chat-hidden');
+// Kept for older callers: "open the panel" now means the overview screen.
+const showPanel = open => setView(open ? 'dash' : 'chat');
+$('panel-toggle').onclick = () =>
+  setView(document.querySelector('.layout').classList.contains('settings') || inDash() ? 'chat' : 'dash');
+$('open-settings').onclick = () => setView('settings');
+$('chat-toggle').onclick = () =>
+  setView('dash', document.querySelector('.layout').classList.contains('chat-hidden'));
+setView(localStorage.getItem('megamoney-view') === 'dash' ? 'dash' : 'chat');
 
 // A row that asks the chat a question when clicked.
 function askable(node, question) {
   node.classList.add('ask'); node.title = `Ask: ${question}`;
-  node.onclick = () => { if (narrow()) showPanel(false); ask(question); };
+  node.onclick = () => { if (inDash() && !chatShown()) setView(narrow() ? 'chat' : 'dash', true); ask(question); };
   return node;
 }
 
@@ -755,14 +836,6 @@ function showDashboard(d) {
   $('data-partial').hidden = b.complete;
   $('bank-chip').classList.toggle('loading', !b.complete);
 
-  $('accounts').innerHTML = '';
-  for (const a of d.accounts) {
-    const owed = a.type === 'credit';
-    $('accounts').appendChild(row(a.name, `${a.subtype || a.type}${a.last4 ? ` ••${a.last4}` : ''}`,
-      a.balance == null ? '—' : money(a.balance), el('span', 'detail', owed ? 'owed' :
-        a.available != null && a.available !== a.balance ? `${money(a.available)} available` : '')));
-  }
-
   $('months').innerHTML = '';
   const top = Math.max(...d.months.map(m => m.total), 1);
   const thisMonth = new Date().toISOString().slice(0, 7);
@@ -791,26 +864,16 @@ function showDashboard(d) {
         `Tell me about my ${r.merchant} charges.`));
     }
     if (!items.length) $('recurring').appendChild(el('li', 'none', 'None found yet.'));
-    $('recurring-more').hidden = items.length <= limit;
-    $('recurring-more').textContent = `Show ${items.length - limit} more`;
+    // One button: "Show N more" when folded, "Show less" when open.
+    const open = limit >= items.length;
+    $('recurring-more').hidden = items.length <= 6;
+    $('recurring-more').textContent = open ? 'Show less' : `Show ${items.length - limit} more`;
+    $('recurring-more').onclick = () => drawRecurring(open ? 6 : items.length);
   };
   drawRecurring(6);
-  $('recurring-more').onclick = () => drawRecurring(items.length);
 
   showMemory(d.memory);
-
-  // Next 14 days: bills, and whether the cash covers them
-  const u = d.upcoming;
-  $('upcoming-total').textContent = u.bills.length ? money(u.total) : '';
-  $('upcoming-warnings').replaceChildren(...u.warnings.map(w =>
-    askable(el('p', 'warn', `⚠ ${w}`), 'Will I have enough in checking to cover my bills?')));
-  $('upcoming').replaceChildren(...u.bills.map(b => askable(
-    row(b.merchant, `${day(b.date)} · ${b.account.split(' ••')[0]}`, money(b.amount)), `Tell me about my ${b.merchant} charges.`)));
-  if (u.more) $('upcoming').appendChild(askable(el('li', 'none', `${u.more} more by ${day(u.to)}`),
-                                                'What bills are coming up in the next two weeks?'));
-  if (!u.bills.length) $('upcoming').appendChild(el('li', 'none', 'No recurring bills expected.'));
-  const pay = u.next_money_in;
-  $('next-in').textContent = pay ? `Next money in: ${pay.source}, ${money(pay.amount)} on ${day(pay.date)}` : '';
+  showSettings(d.memory, d.habits || []);
 
   // Red flags: habits that cost the most, from the same tool the chat uses
   const flags = d.flags || [];
@@ -992,6 +1055,133 @@ $('sync').onclick = () => run($('sync'), async () => {
 $('disconnect').onclick = () => {
   if (confirm('Disconnect the bank and delete its data and this chat?'))
     run($('disconnect'), async () => { await api('/api/plaid/disconnect', {}); await refresh(); });
+};
+
+// ---- Settings: long-term memory ----
+let habitNames = [];
+
+// What a profile fact pays back: a habit (or a merchant) and how much.
+// Leaving "Pays back" empty means no cover.
+function coverFields(box, cover) {
+  box.replaceChildren();
+  const what = box.appendChild(el('select', 'cover-what'));
+  what.setAttribute('aria-label', 'What it pays back');
+  what.appendChild(new Option('Pays back nothing', ''));
+  for (const h of habitNames) what.appendChild(new Option(`Pays back: ${h}`, h));
+  what.appendChild(new Option('Pays back: a merchant…', '@merchant'));
+  const merchant = box.appendChild(el('input', 'cover-merchant'));
+  merchant.placeholder = 'Merchant, like Starbucks'; merchant.maxLength = 60;
+  const amount = box.appendChild(el('input', 'cover-amount'));
+  amount.type = 'number'; amount.min = '0'; amount.step = 'any'; amount.placeholder = 'How many';
+  amount.setAttribute('aria-label', 'How much it pays back');
+  const unit = box.appendChild(el('select', 'cover-unit'));
+  unit.setAttribute('aria-label', 'Per');
+  unit.append(new Option('purchases a week', 'per_week'), new Option('dollars a month', 'monthly_amount'));
+  if (cover) {
+    what.value = cover.habit || '@merchant';
+    merchant.value = cover.merchant || '';
+    unit.value = cover.per_week ? 'per_week' : 'monthly_amount';
+    amount.value = cover.per_week || cover.monthly_amount || '';
+  }
+  const sync = () => {
+    const on = !!what.value;
+    merchant.hidden = what.value !== '@merchant';
+    amount.hidden = unit.hidden = !on;
+    amount.placeholder = unit.value === 'per_week' ? 'How many' : 'Dollars';
+  };
+  what.onchange = unit.onchange = sync; sync();
+}
+
+// The fields above, as the server wants them; {} when no cover is picked.
+function readCover(box) {
+  const what = box.querySelector('.cover-what').value;
+  if (!what) return {};
+  const amount = Number(box.querySelector('.cover-amount').value);
+  if (!(amount > 0)) throw new Error('Enter how much it pays back, above 0.');
+  const out = {[`covers_${box.querySelector('.cover-unit').value}`]: amount};
+  if (what === '@merchant') {
+    out.covers_merchant = box.querySelector('.cover-merchant').value.trim();
+    if (!out.covers_merchant) throw new Error('Enter the merchant it pays back.');
+  } else out.covers_habit = what;
+  return out;
+}
+
+function settingsRow(m) {
+  const li = el('li', `set-row${m.paused ? ' paused' : ''}`);
+  const view = () => {
+    li.replaceChildren();
+    const left = li.appendChild(el('span', 'name'));
+    left.appendChild(document.createTextNode(m.text));
+    const bits = [];
+    if (m.paused) bits.push('Paused');
+    if (m.covers) bits.push(m.covers[0].toUpperCase() + m.covers.slice(1));
+    if (m.kind === 'correction') bits.push(`Fixes ${m.applied} transaction${m.applied === 1 ? '' : 's'}`);
+    bits.push(`Saved ${day(m.at)}`);
+    left.appendChild(el('span', 'detail', bits.join(' · ')));
+    const actions = li.appendChild(el('span', 'set-buttons'));
+    if (m.kind !== 'correction') {
+      const edit = actions.appendChild(el('button', 'ghost small', 'Edit'));
+      edit.onclick = editor;
+    }
+    const pause = actions.appendChild(el('button', 'ghost small', m.paused ? 'Resume' : 'Pause'));
+    pause.onclick = () => run(pause, async () =>
+      showDashboard(await api('/api/memory/update', {id: m.id, paused: !m.paused})));
+    const remove = actions.appendChild(el('button', 'ghost small danger', 'Delete'));
+    remove.onclick = () => { if (confirm(`Delete this memory? This can't be undone.\n\n${m.text}`))
+      run(remove, async () => showDashboard(await api('/api/memory/delete', {id: m.id}))); };
+  };
+  const editor = () => {
+    li.replaceChildren();
+    const form = li.appendChild(el('form', 'set-form editing'));
+    const text = form.appendChild(el('input'));
+    text.value = m.text; text.maxLength = 300; text.setAttribute('aria-label', 'Memory text');
+    let box = null;
+    if (m.kind === 'profile') { box = form.appendChild(el('div', 'cover-fields')); coverFields(box, m.cover); }
+    const actions = form.appendChild(el('div', 'set-actions'));
+    const cancel = actions.appendChild(el('button', 'ghost small', 'Cancel'));
+    cancel.type = 'button'; cancel.onclick = view;
+    const save = actions.appendChild(el('button', 'primary small', 'Save'));
+    form.onsubmit = event => {
+      event.preventDefault();
+      run(save, async () => {
+        const body = {id: m.id, text: text.value.trim()};
+        if (box) { Object.assign(body, readCover(box)); if (!body.covers_habit && !body.covers_merchant) body.remove_cover = true; }
+        showDashboard(await api('/api/memory/update', body));
+        notice('Memory updated.', true);
+      });
+    };
+    text.focus();
+  };
+  view();
+  return li;
+}
+
+function showSettings(items, habits) {
+  const first = !habitNames.length;
+  habitNames = habits;
+  if (first) coverFields($('profile-cover'));
+  for (const [kind, empty] of [
+      ['profile', 'Nothing yet. Add your pay, your job, or what your employer pays back.'],
+      ['note', 'Nothing yet. Notes are saved when you tell the chat something worth keeping.'],
+      ['correction', 'Nothing yet. Tell the chat when a charge is labeled wrong.']]) {
+    const rows = items.filter(m => m.kind === kind);
+    $(`set-${kind}`).replaceChildren(...rows.map(settingsRow));
+    if (!rows.length) $(`set-${kind}`).appendChild(el('li', 'none', empty));
+    const paused = rows.filter(m => m.paused).length;
+    $(`set-${kind}-count`).textContent = rows.length ? `${rows.length}${paused ? `, ${paused} paused` : ''}` : '';
+  }
+}
+
+$('profile-add').onsubmit = event => {
+  event.preventDefault();
+  run($('profile-save'), async () => {
+    const text = $('profile-text').value.trim();
+    if (!text) throw new Error('Write the fact first.');
+    showDashboard(await api('/api/memory/add', {kind: 'profile', text, ...readCover($('profile-cover'))}));
+    $('profile-text').value = '';
+    coverFields($('profile-cover'));
+    notice('Saved to your profile.', true);
+  });
 };
 
 // ---- Account menu ----

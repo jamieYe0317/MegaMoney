@@ -177,8 +177,15 @@ merchant's first and last charge are not the dates of the charges in between.
 - Answer only about the user's money and this app. For anything else (poems, code, \
 general questions), say in one line that you only help with their money.
 - Give no investment advice.
-- Plain text only, no Markdown. Write amounts as $12.34 and dates as the ledger \
-has them."""
+- Format with Markdown, like a well-written chat answer. A short answer is one or \
+two plain sentences. A longer one opens with a one-sentence answer, then gives each \
+part a ### subheading, with --- on its own line between major parts. Bold sparingly: \
+in each bullet or sentence bold at most the one subject it is about and its one most \
+important number (- Starbucks: **$N** a year, or - **Food delivery** costs **$N** a month). \
+Never bold labels before a colon, lists of merchants, or other \
+figures in the same line. Use - bullets for lists of \
+charges or steps, and 1. for ranked lists. No tables (charts show the numbers), no \
+links, no # or ## headings. Write amounts as $12.34 and dates as the ledger has them."""
 
 PARTIAL = (" The bank is still sending older history, so earlier months may be missing. When a "
            "question reaches before the first date, say the answer covers only the dates on file "

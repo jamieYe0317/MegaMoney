@@ -326,16 +326,52 @@ class MemoryId(BaseModel):
 
 class MemoryNote(BaseModel):
     text: str
+    kind: str = "note"              # note or profile: corrections come from the chat
+    covers_habit: str = ""
+    covers_merchant: str = ""
+    covers_per_week: float | None = None
+    covers_monthly_amount: float | None = None
+
+
+class MemoryEdit(BaseModel):
+    id: str
+    text: str | None = None
+    paused: bool | None = None
+    covers_habit: str = ""
+    covers_merchant: str = ""
+    covers_per_week: float | None = None
+    covers_monthly_amount: float | None = None
+    remove_cover: bool = False
 
 
 @app.post("/api/memory/add")
 def add_memory(body: MemoryNote, username: str = Depends(current_user)) -> dict:
-    """Save a note typed in the Memory tab: the same checks as the agent's remember."""
+    """Save a note or profile fact typed on the page: the same checks as the agent's remember."""
+    if body.kind not in ("note", "profile"):
+        raise HTTPException(400, "Only notes and profile facts can be added here.")
     problem = guardrails.check_memory_text(body.text)
     if problem:
         raise HTTPException(400, problem)
     with chat_locks[username], store.edit() as db:
-        result = memory.remember(db["users"][username], "note", body.text)
+        result = memory.remember(db["users"][username], body.kind, body.text,
+                                 **body.model_dump(include={"covers_habit", "covers_merchant",
+                                                            "covers_per_week", "covers_monthly_amount"}))
+        if "error" in result:
+            raise HTTPException(400, result["error"])
+    return dashboard(username)
+
+
+@app.post("/api/memory/update")
+def update_memory(body: MemoryEdit, username: str = Depends(current_user)) -> dict:
+    """Edit, pause or resume a memory from the Settings page."""
+    if body.covers_habit and body.covers_habit not in planning.HABITS:
+        raise HTTPException(400, "Pick one of the listed habits.")
+    if body.text is not None:
+        problem = guardrails.check_memory_text(body.text)
+        if problem:
+            raise HTTPException(400, problem)
+    with chat_locks[username], store.edit() as db:
+        result = memory.update(db["users"][username], **body.model_dump())
         if "error" in result:
             raise HTTPException(400, result["error"])
     return dashboard(username)
@@ -392,6 +428,7 @@ def dashboard(username: str = Depends(current_user)) -> dict:
                   "duplicates_total": leaks["possible_duplicate_charges"]["total"],
                   "price_rises": len(leaks["recurring_price_increases"])},
         "memory": memory.public(saved),
+        "habits": list(planning.HABITS),
         **plan_panel(user),
     }
 

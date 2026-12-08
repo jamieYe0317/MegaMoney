@@ -18,7 +18,7 @@ import secrets
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
-from . import ledger
+from . import ledger, memory
 
 MAX_PLANS = 30
 CHART_CATEGORIES = 8   # bars in a category chart; the rest go in "Other"
@@ -630,7 +630,7 @@ def spending_habits(user: dict, months: int = 12) -> dict:
         flags.append({"flag": name, "severity": severity, "what": what, "monthly_cost": round(cost / span, 2),
                       "yearly_cost": round(yearly, 2), "yearly_is": yearly_is, "suggestion": suggestion, **extra})
 
-    covers = [m for m in user.get("memory", []) if m["kind"] == "profile" and m.get("covers")]
+    covers = [m for m in memory.active(user, "profile") if m.get("covers")]
     covered_by_profile = []
 
     groups = {}
