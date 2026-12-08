@@ -27,6 +27,7 @@ if (ROOT / ".env").exists():
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from src import agent, guardrails, ledger, memory, planning, plaid, store
@@ -415,3 +416,7 @@ def plan_panel(user: dict) -> dict:
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(ROOT / "static" / "index.html")
+
+
+# The stylesheet and the report's own script, which the page loads by URL.
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
