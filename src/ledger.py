@@ -7,6 +7,7 @@ Stored amounts keep Plaid's sign: positive is money out, negative is money in.
 import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from pathlib import Path
 from statistics import median
 
 # Money that leaves an account but stays the user's is not spending: moves
@@ -55,11 +56,32 @@ def _party(name: str) -> str:
     return _REFERENCE.sub("", _PREFIX.sub("", name)).strip() or name
 
 
+def _own_logo(t: dict) -> str:
+    """The logo of the party the charge is named after, when the bank gives none
+    for the charge itself (Uber Eats). A terminal's or an app's logo is not the
+    merchant's, so only a party of the same name counts."""
+    name = (t.get("merchant_name") or "").lower()
+    return next((c["logo_url"] for c in t.get("counterparties") or []
+                 if c.get("logo_url") and (c.get("name") or "").lower() == name), "")
+
+
 def trim(t: dict) -> dict:
     """The fields we keep from a Plaid transaction."""
     category = t.get("personal_finance_category") or {}
+    location = t.get("location") or {}
+    # Where it was spent, as far as the bank says: "in store", "online" or "other",
+    # and for most in-store charges a city; a street address is rare.
+    place = {key: location[key] for key in ("address", "city", "region", "postal_code") if location.get(key)}
+    # What the charge went through when that is not the merchant itself: a
+    # marketplace (Uber Eats), a payment terminal (Square) or a payment app (Zelle).
+    via = [{"type": c["type"], "name": c["name"]} for c in t.get("counterparties") or []
+           if c.get("name") and c.get("type") and c["type"] != "merchant"]
     return {"id": t["transaction_id"], "account_id": t["account_id"], "date": t["date"],
+            "channel": t.get("payment_channel") or "other", "place": place,
             "merchant": t.get("merchant_name") or _party(t.get("name") or "") or "Unknown",
+            # Plaid's id for the merchant stays the same when the name is spelled differently.
+            "merchant_id": t.get("merchant_entity_id") or "", "via": via,
+            "website": t.get("website") or "", "logo": t.get("logo_url") or _own_logo(t),
             "description": t.get("name") or "", "amount": t["amount"],
             "currency": t.get("iso_currency_code") or "USD",
             "category": category.get("primary") or "OTHER",
@@ -78,6 +100,44 @@ def trim_account(a: dict) -> dict:
 def _account_names(user: dict) -> dict:
     return {a["id"]: f"{a['name']} ••{a['mask']}" if a["mask"] else a["name"]
             for a in user["accounts"]}
+
+
+def _city(t: dict) -> str:
+    """Where a charge was made, as "New York, NY". The bank gives it for most
+    in-store charges and for almost no online ones."""
+    place = t.get("place") or {}
+    return ", ".join(part for part in (place.get("city"), place.get("region")) if part) if place.get("city") else ""
+
+
+# Logos kept in the app (static/logos): one SVG a merchant, named after it in
+# lower-case letters and digits. They stay sharp at any size; the bank's own
+# image is 100 pixels wide.
+_LIBRARY = {f.stem for f in (Path(__file__).parent.parent / "static" / "logos").glob("*.svg")}
+
+
+def _library_logo(t: dict) -> str:
+    """The app's own logo for a charge's merchant. A line the bank named no
+    merchant for takes the logo of the brand it is written with: the whole line
+    ("SparkFun"), else its first word ("PAYPAL *...", "Zelle payment to SAM")."""
+    names = [t["merchant"]]
+    if not t.get("merchant_id") and not t.get("logo"):
+        names += [t["description"], re.split(r"[^A-Za-z0-9&']+", t["merchant"].strip())[0]]
+    for name in names:
+        name = re.sub(r"[^a-z0-9]", "", name.lower())
+        if name in _LIBRARY:
+            return f"/static/logos/{name}.svg"
+    return ""
+
+
+def logos(user: dict) -> dict:
+    """Merchant name -> the address of its logo, for the merchants that have one:
+    the app's own where it keeps one, else the bank's."""
+    found = {}
+    for t in user["transactions"].values():
+        logo = _library_logo(t) or t.get("logo") or ""
+        if logo.startswith(("/static/logos/", "https://")):
+            found.setdefault(t["merchant"], logo)
+    return found
 
 
 def _kind(t: dict) -> str:
@@ -116,6 +176,13 @@ def _view(t: dict, names: dict, flags: dict | None = None) -> dict:
            "account": names.get(t["account_id"], "")}
     if t["description"].lower() != t["merchant"].lower():
         row["bank_line"] = t["description"][:90]
+    if _city(t):
+        row["city"] = _city(t)
+    if t.get("channel") in ("in store", "online"):
+        row["channel"] = t["channel"]
+    through = [v["name"] for v in t.get("via") or [] if v["name"].lower() != t["merchant"].lower()]
+    if through:
+        row["through"] = ", ".join(through)
     if t["pending"]:
         row["pending"] = True
     if t["amount"] > 0 and moved(t):
@@ -124,8 +191,12 @@ def _view(t: dict, names: dict, flags: dict | None = None) -> dict:
         was = t["corrected_from"]
         row["corrected_by_user"] = f"was {was['merchant']}, {was['category']}"
     if flags and t["id"] in flags:
-        row["unusual"] = (f"about {flags[t['id']]}x the usual {_kind(t)} charge: the bank's "
-                          "label may be wrong")
+        # A card read at the merchant's own terminal is that merchant's charge: it
+        # is large, not mislabelled. A label the bank guessed from a line of text
+        # (a transfer, a web payment) may be wrong.
+        row["unusual"] = f"about {flags[t['id']]}x the usual {_kind(t)} charge: " + (
+            "a large charge, paid in person at this merchant" if t.get("channel") == "in store"
+            else "the bank's label may be wrong")
     return row
 
 
@@ -222,16 +293,23 @@ def _in_category(t: dict, category: str) -> bool:
 
 def search_transactions(user: dict, terms=None, start_date: str = "", end_date: str = "",
                         category: str = "", direction: str = "", min_amount: float = 0,
-                        max_amount: float = 0, sort: str = "newest", limit: int = 40) -> dict:
+                        max_amount: float = 0, sort: str = "newest", limit: int = 40,
+                        city: str = "", channel: str = "") -> dict:
     """Transactions that match every filter given. `terms` are alternatives:
-    a row matches when its merchant, bank line or category holds any of them."""
+    a row matches when its merchant, bank line, category or what it went
+    through (Uber Eats, Square, Zelle) holds any of them."""
     terms = [terms] if isinstance(terms, str) else terms or []
     terms = [term.lower().replace("_", " ").strip() for term in terms if term.strip()]
     category = category.upper().strip()
     rows = []
     for t in _rows(user, start_date, end_date):
-        text = f"{t['merchant']} {t['description']} {t['category']} {t['subcategory']}".lower().replace("_", " ")
+        through = " ".join(v["name"] for v in t.get("via") or [])
+        text = f"{t['merchant']} {t['description']} {t['category']} {t['subcategory']} {through}".lower().replace("_", " ")
         if terms and not any(term in text for term in terms):
+            continue
+        if city and city.lower().strip() not in _city(t).lower():
+            continue
+        if channel and t.get("channel") != channel:
             continue
         if not _in_category(t, category):
             continue
@@ -263,7 +341,8 @@ def search_transactions(user: dict, terms=None, start_date: str = "", end_date: 
 def spending_summary(user: dict, start_date: str = "", end_date: str = "",
                      group_by: str = "category", category: str = "") -> dict:
     keys = {"category": lambda t: t["category"], "subcategory": _kind,
-            "merchant": lambda t: t["merchant"], "month": lambda t: t["date"][:7]}
+            "merchant": lambda t: t["merchant"], "month": lambda t: t["date"][:7],
+            "city": lambda t: _city(t) or "no place given", "channel": lambda t: t.get("channel") or "other"}
     key = keys.get(group_by, keys["category"])
     category = category.upper().strip()
     rows = [t for t in _rows(user, start_date, end_date) if _in_category(t, category)]
@@ -315,15 +394,14 @@ def _price_groups(rows: list[dict]) -> list[list[dict]]:
     return series
 
 
-def recurring_charges(user: dict, today: date | None = None) -> dict:
-    """Charges that repeat at a steady amount and interval."""
-    today = today or date.today()
-    by_merchant, names = defaultdict(list), _account_names(user)
+def _recurring_series(user: dict):
+    """Each run of charges at one merchant that repeats at a steady amount and
+    interval, as (merchant, cadence, its charges oldest first)."""
+    by_merchant = defaultdict(list)
     for t in user["transactions"].values():
         # not_recurring: the user said this is not a subscription (src/memory.py)
         if spent(t) and not t["pending"] and not t.get("not_recurring"):
             by_merchant[t["merchant"]].append(t)
-    found = []
     for merchant, charges in by_merchant.items():
         for rows in _price_groups(charges):
             if len(rows) < 2:
@@ -334,23 +412,36 @@ def recurring_charges(user: dict, today: date | None = None) -> dict:
             # The cadence most gaps fit; a skipped or late charge may break a few.
             cadence = next((name for name, (_, low, high) in CADENCES.items()
                             if sum(low <= gap <= high for gap in gaps) >= 0.6 * len(gaps)), None)
-            if not cadence or len(rows) < MIN_CHARGES[cadence]:
-                continue
-            nominal = CADENCES[cadence][0]
-            last = rows[-1]["amount"]
-            # The newest charge at an older price, if the price ever changed.
-            before = next((t for t in reversed(rows) if abs(t["amount"] - last) >= 0.01), None)
-            # Two prices on the newest charge's day leave nothing strictly after
-            # the old one: the price then dates from that day.
-            at_price = [t for t in rows if not before or t["date"] > before["date"]] or rows[-1:]
-            found.append({"merchant": merchant, "cadence": cadence, "amount": round(last, 2),
-                          "monthly_cost": round(last * 30.4 / nominal, 2), "charges_seen": len(rows),
-                          "first_charge": rows[0]["date"], "last_charge": rows[-1]["date"],
-                          "next_expected": (days[-1] + timedelta(days=nominal)).isoformat(),
-                          "still_active": (today - days[-1]).days <= 1.5 * nominal,
-                          "price_change": round(last - before["amount"], 2) if before else 0,
-                          "price_since": at_price[0]["date"], "category": _kind(rows[-1]),
-                          "account": names.get(rows[-1]["account_id"], "")})
+            if cadence and len(rows) >= MIN_CHARGES[cadence]:
+                yield merchant, cadence, rows
+
+
+def recurring_ids(user: dict) -> set[str]:
+    """The ids of every charge that belongs to a recurring series."""
+    return {t["id"] for _, _, rows in _recurring_series(user) for t in rows}
+
+
+def recurring_charges(user: dict, today: date | None = None) -> dict:
+    """Charges that repeat at a steady amount and interval."""
+    today = today or date.today()
+    names, found = _account_names(user), []
+    for merchant, cadence, rows in _recurring_series(user):
+        days = [date.fromisoformat(t["date"]) for t in rows]
+        nominal = CADENCES[cadence][0]
+        last = rows[-1]["amount"]
+        # The newest charge at an older price, if the price ever changed.
+        before = next((t for t in reversed(rows) if abs(t["amount"] - last) >= 0.01), None)
+        # Two prices on the newest charge's day leave nothing strictly after
+        # the old one: the price then dates from that day.
+        at_price = [t for t in rows if not before or t["date"] > before["date"]] or rows[-1:]
+        found.append({"merchant": merchant, "cadence": cadence, "amount": round(last, 2),
+                      "monthly_cost": round(last * 30.4 / nominal, 2), "charges_seen": len(rows),
+                      "first_charge": rows[0]["date"], "last_charge": rows[-1]["date"],
+                      "next_expected": (days[-1] + timedelta(days=nominal)).isoformat(),
+                      "still_active": (today - days[-1]).days <= 1.5 * nominal,
+                      "price_change": round(last - before["amount"], 2) if before else 0,
+                      "price_since": at_price[0]["date"], "category": _kind(rows[-1]),
+                      "account": names.get(rows[-1]["account_id"], "")})
     found.sort(key=lambda r: -r["monthly_cost"])
     return {"count": len(found),
             "monthly_total_active": round(sum(r["monthly_cost"] for r in found if r["still_active"]), 2),

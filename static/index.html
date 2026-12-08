@@ -8,12 +8,20 @@
 
 <div id="error"></div>
 
+<!-- The cover: what a visitor who is not signed in sees first. -->
+<div id="cover" class="center" hidden>
+  <span class="brand"><span class="logo" aria-hidden="true">M</span>MegaMoney</span>
+  <h1>Where your Money goes?</h1>
+  <button id="cover-start" class="primary">Get started</button>
+  <button id="cover-login" class="link">I already have an account</button>
+</div>
+
 <div id="auth" class="center" hidden>
   <h1>MegaMoney</h1>
   <p>Log in to ask about your money.</p>
   <form id="auth-form">
-    <input id="username" placeholder="Username" autocomplete="username" required>
-    <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <input id="username" placeholder="Username" autocomplete="username">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
     <button type="submit" id="login" class="primary">Log in</button>
     <button type="button" id="register" class="secondary">Create account</button>
   </form>
@@ -58,13 +66,15 @@
 
 <div id="chat" hidden>
   <header>
-    <span class="brand"><span class="logo" aria-hidden="true">M</span>MegaMoney</span>
-    <span class="bank-chip" id="bank-chip" title="Your connected bank"><span class="dot"></span><span id="bank-name"></span></span>
+    <button id="panel-toggle" class="ghost" aria-pressed="false" aria-controls="panel"
+            aria-label="Show or hide the overview" title="Show or hide the overview">
+      <svg class="icon" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="1.5" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="3"/>
+        <path d="M7.75 4v12"/></svg></button>
     <span class="spacer"></span>
-    <button id="sync" class="ghost" title="Get new transactions from your bank">
-      <span class="icon" aria-hidden="true">↻</span><span class="label">Sync</span></button>
-    <button id="panel-toggle" class="ghost" aria-pressed="true" aria-controls="panel" title="Show or hide the overview">
-      <span class="icon" aria-hidden="true">▤</span><span class="label">Overview</span></button>
+    <span class="brand"><span class="logo" aria-hidden="true">M</span>MegaMoney</span>
+  </header>
+  <div class="foot">
     <div class="menu">
       <button id="account-button" class="avatar" aria-haspopup="menu" aria-expanded="false" aria-label="Account"></button>
       <div id="account-menu" class="dropdown" role="menu" hidden>
@@ -75,19 +85,20 @@
         <button role="menuitem" id="disconnect" class="danger">Disconnect bank</button>
       </div>
     </div>
-  </header>
+    <span class="bank-chip" id="bank-chip" title="Your connected bank"><span class="dot"></span><span id="bank-name"></span></span>
+    <button id="sync" class="ghost" title="Get new transactions from your bank">
+      <span class="icon" aria-hidden="true">↻</span><span class="label">Sync</span></button>
+  </div>
   <div class="layout">
     <main>
       <div id="log" hidden><div class="col" id="messages"></div></div>
       <div id="empty">
+        <div id="spent" hidden><div id="spent-chart"></div></div>
         <h2>What do you want to know about your money?</h2>
         <div class="chips">
           <button>What am I paying for every month?</button>
           <button>How much did I spend last month, by category?</button>
           <button>Is there any money I could get back?</button>
-          <button>What were my five biggest charges this year?</button>
-          <button>What bills are coming up in the next two weeks?</button>
-          <button>Chart my spending by month.</button>
           <button>What are my biggest money red flags?</button>
         </div>
       </div>
@@ -153,20 +164,17 @@
         <div class="card"><h3>Money you might get back</h3><ul class="rows" id="leads"></ul></div>
       </section>
       <section class="tab" id="tab-memory" role="tabpanel" hidden>
-        <p class="hint">What MegaMoney keeps between chats. Tell it in the chat, or add a note here.</p>
         <form id="memory-add" class="memory-add">
-          <input id="memory-text" maxlength="300" placeholder="Add a note, e.g. food budget $300/mo" autocomplete="off">
+          <input id="memory-text" maxlength="300" placeholder="Add a personal note!" autocomplete="off">
           <button type="submit" id="memory-save">Save</button>
         </form>
         <input id="memory-search" class="memory-search" type="search" placeholder="Search memory" hidden>
         <div class="card" id="corrections-card">
           <h3>Corrections <span id="corrections-count"></span></h3>
-          <p class="sub explain">Fixes to your bank's labels. They change every answer, total and chart.</p>
           <ul class="rows mem" id="corrections"></ul>
         </div>
         <div class="card" id="notes-card">
           <h3>Notes <span id="notes-count"></span></h3>
-          <p class="sub explain">Budgets, goals and facts. Brought up when a question is about them.</p>
           <ul class="rows mem" id="notes"></ul>
         </div>
       </section>
@@ -180,6 +188,9 @@
 
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script src="/static/vendor/rough.js"></script>
+<script src="/static/sketch.js"></script>
+<script src="/static/bubbles.js"></script>
+<script src="/static/cash.js"></script>
 <script src="/static/report.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -206,9 +217,9 @@ async function api(path, body) {
 }
 
 // POST, then call onEvent with each line of JSON the server sends.
-async function stream(path, body, onEvent) {
+async function stream(path, body, onEvent, signal) {
   const response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                      body: JSON.stringify(body)});
+                                      body: JSON.stringify(body), signal});
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw Object.assign(new Error(data.detail || response.statusText), {status: response.status});
@@ -256,7 +267,8 @@ const TOOL_NAMES = {
   spending_habits: 'Looked for red flags', budget_status: 'Checked budgets', set_budget: 'Saved a budget', set_goal: 'Saved a goal',
   goal_status: 'Checked goals', remove_plan: 'Removed a plan', upcoming_bills: 'Looked at bills coming up',
   digest: 'Summed up recent activity', what_if: 'Worked out a what-if', cash_flow: 'Added up money in and out',
-  net_worth: 'Worked out net worth', payoff_plan: 'Worked out a payoff plan', chart: 'Drew a chart'};
+  net_worth: 'Worked out net worth', payoff_plan: 'Worked out a payoff plan', chart: 'Drew a chart',
+  illustrate: 'Illustrated the answer', advice: 'Read an advice brief'};
 const MEMORY_CHANGES = new Set(['remember', 'forget', 'set_budget', 'set_goal', 'remove_plan']);
 
 function describeArgs(args, tool) {
@@ -302,7 +314,7 @@ function stepNode(t) {
 
 
 // ---- Charts: numbers come from the server's chart tool; this only draws ----
-const SERIES = ['var(--series-1)', 'var(--series-2)'];
+const SERIES = [1, 2, 3, 4, 5, 6, 7].map(n => `var(--series-${n})`);
 const SVGNS = 'http://www.w3.org/2000/svg';
 function svg(tag, attrs, text) {
   const node = document.createElementNS(SVGNS, tag);
@@ -434,14 +446,104 @@ function meters(spec) {
   return list;
 }
 
-function drawChart(spec, compact) {
-  const box = el('div', 'viz');
-  if (!compact) box.appendChild(el('p', 'title', spec.title));
-  if (spec.series.length > 1 && spec.type !== 'progress') {
-    const legend = box.appendChild(el('div', 'legend'));
-    spec.series.forEach((s, j) => legend.appendChild(el('span', '', s.name)).style.setProperty('--c', SERIES[j]));
+// A donut: the parts of a whole (src/illustrate.py picks it for up to six
+// parts). Each slice is a hand-drawn wedge; names, amounts and shares sit
+// beside it, so nothing has to be read off an angle.
+function donut(spec) {
+  const values = spec.series[0].values.map(v => Math.max(0, v));
+  const total = values.reduce((a, b) => a + b, 0) || 1;
+  const W = 600, R = 84, cx = R + 8, cy = R + 8, row = 23;
+  const H = Math.max(2 * R + 16, values.length * row + 8);
+  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': spec.title});
+  const pen = window.rough?.svg(document.documentElement);
+  const at = (angle, r) => [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+  let from = -Math.PI / 2;
+  spec.labels.forEach((label, i) => {
+    const v = values[i], to = from + 2 * Math.PI * v / total;
+    const color = label === 'Other' ? SERIES[6] : SERIES[i % 6];   // the leftover part is always gray
+    const slice = root.appendChild(svg('g', {class: 'mark'}));
+    if (pen) slice.appendChild(pen.arc(cx, cy, 2 * R, 2 * R, from, to, true,
+      {roughness: 0.8, fill: color, fillStyle: 'solid', stroke: SKETCH.stroke, strokeWidth: 1, seed: i + 1}));
+    else {   // no library: a plain wedge
+      const [x1, y1] = at(from, R), [x2, y2] = at(to, R);
+      slice.appendChild(svg('path', {fill: color,
+        d: `M${cx},${cy}L${x1},${y1}A${R},${R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${x2},${y2}Z`}));
+    }
+    hover(slice, fullLabel(label), [[spec.series[0].name, v]]);
+    // The same part in words: a swatch, the name, the amount and its share.
+    const y = (H - values.length * row) / 2 + i * row + 16, x = 2 * R + 46;
+    const line = root.appendChild(svg('g', {}));
+    line.appendChild(pen ? pen.rectangle(x, y - 10, 11, 11, {roughness: 0.8, fill: color, fillStyle: 'solid',
+                                                            stroke: SKETCH.stroke, strokeWidth: 1, seed: i + 1})
+                         : svg('rect', {x, y: y - 10, width: 11, height: 11, fill: color}));
+    const name = axisLabel(label);
+    line.appendChild(svg('text', {class: 'part', x: x + 20, y}, name.length > 30 ? name.slice(0, 29) + '…' : name));
+    line.appendChild(svg('text', {class: 'value', x: W - 52, y, 'text-anchor': 'end'}, money(v)));
+    line.appendChild(svg('text', {x: W, y, 'text-anchor': 'end'}, `${Math.round(100 * v / total)}%`));
+    from = to;
+  });
+  // The hole, with the total written in it.
+  const hole = pen ? pen.circle(cx, cy, R * 1.08, {roughness: 0.8, fill: 'var(--paper)', fillStyle: 'solid',
+                                                   stroke: SKETCH.stroke, strokeWidth: 1, seed: 99})
+                   : svg('circle', {cx, cy, r: R * 0.54, fill: 'var(--paper)'});
+  root.appendChild(hole);
+  root.appendChild(svg('text', {class: 'total', x: cx, y: cy + 5, 'text-anchor': 'middle'}, short(total)));
+  return root;
+}
+
+// Lines over time: more months than bars can hold, or several things compared
+// month by month. Each line is one hand-drawn stroke with a dot at every month.
+function lines(spec) {
+  const W = 600, H = 210, L = 44, B = 22, T = 10;
+  const n = spec.labels.length;
+  const top = Math.max(1, ...spec.series.flatMap(s => s.values));
+  const step = niceStep(top / 4), max = Math.ceil(top / step) * step;
+  const y = v => T + (H - T - B) * (1 - Math.max(0, v) / max);
+  const band = (W - L) / n, x = i => L + band * (i + .5);
+  const root = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': spec.title});
+  const pen = window.rough?.svg(document.documentElement);
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    root.appendChild(svg('line', {x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? 'var(--grid)' : '#cfcfcc'}));
+    root.appendChild(svg('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, short(v)));
   }
-  box.appendChild(spec.type === 'hbar' ? rowsChart(spec, compact) : spec.type === 'progress' ? meters(spec) : columns(spec, compact));
+  spec.series.forEach((s, j) => {
+    const color = SERIES[j % SERIES.length], points = s.values.map((v, i) => [x(i), y(v)]);
+    const g = root.appendChild(svg('g', {class: 'mark'}));
+    if (pen) {
+      g.appendChild(pen.linearPath(points, {roughness: 0.9, stroke: color, strokeWidth: 2.2, seed: j + 1}));
+      points.forEach(([px, py], i) => g.appendChild(pen.circle(px, py, 7,
+        {roughness: 0.6, fill: color, fillStyle: 'solid', stroke: SKETCH.stroke, strokeWidth: 1, seed: i + 1})));
+    } else g.appendChild(svg('polyline', {points: points.map(p => p.join(',')).join(' '), fill: 'none',
+                                          stroke: color, 'stroke-width': 2}));
+  });
+  const every = Math.ceil(n / 12);
+  spec.labels.forEach((label, i) => {
+    if (i % every === 0 || i === n - 1)
+      root.appendChild(svg('text', {x: x(i), y: H - 6, 'text-anchor': 'middle'}, axisLabel(label)));
+    const hit = root.appendChild(svg('rect', {class: 'hit', x: L + band * i, y: T, width: band, height: H - T - B}));
+    hover(hit, fullLabel(label), spec.series.map(s => [s.name, s.values[i]]));
+  });
+  return root;
+}
+
+const DRAW = {hbar: rowsChart, progress: meters, donut, line: lines};
+
+function drawChart(spec, compact, hand) {
+  // Pictures in an answer are fully hand-drawn (static/sketch.js); the report
+  // and the side panel keep the plainer look.
+  // Merchants as bubbles with their logos are drawn clean, not by hand (static/bubbles.js).
+  const sketch = spec.type === 'bubble' ? window.bubbleChart?.(spec)
+    : (hand || spec.kind === 'illustration') && window.sketchChart?.(spec);
+  const box = el('div', sketch ? 'viz sketch' : 'viz');
+  if (sketch) box.appendChild(sketch);
+  else {
+    if (!compact) box.appendChild(el('p', 'title', spec.title));
+    if (spec.series.length > 1 && spec.type !== 'progress') {
+      const legend = box.appendChild(el('div', 'legend'));
+      spec.series.forEach((s, j) => legend.appendChild(el('span', '', s.name)).style.setProperty('--c', SERIES[j]));
+    }
+    box.appendChild((DRAW[spec.type] || columns)(spec, compact));
+  }
   // The same numbers as a table, for screen readers and exact values.
   const table = el('details');
   table.appendChild(el('summary', '', 'Show as table'));
@@ -488,37 +590,54 @@ function addMessage(role, text, tools, model, memories, checks, charts) {
   return message;
 }
 
-// The reply, then a gray line naming the model and the lookups it made.
+// The reply with its charts between the paragraphs, and nothing else: the
+// lookups and checks behind it are listed in the Activity tab. A chart's
+// "after" is where it goes in the text (an offset); one without it goes last.
 function fillMessage(message, text, tools, model, memories, checks, charts) {
-  message.textContent = text;
-  for (const spec of charts || []) message.appendChild(drawChart(spec));
-  const lookups = [...(memories?.length ? [recallStep(memories)] : []), ...(tools || []), ...(checks || [])];
-  if (!model && !lookups.length) return;
-  const n = (tools || []).length;
-  const flagged = (checks || []).filter(c => !c.ok).length;
-  const count = [n && `${n} ${n === 1 ? 'lookup' : 'lookups'}`, memories?.length && 'memory used',
-                 flagged && `${flagged} guardrail ${flagged === 1 ? 'note' : 'notes'}`]
-    .filter(Boolean).join(', ');
-  const label = [model, count].filter(Boolean).join(' · ');
-  const meta = message.appendChild(el(lookups.length ? 'details' : 'div', 'meta'));
-  if (!lookups.length) { meta.textContent = label; return; }
-  meta.appendChild(el('summary', '', label));
-  const list = meta.appendChild(el('ul', 'steps'));
-  for (const t of lookups) list.appendChild(stepNode(t));
+  message.textContent = '';
+  const placed = (charts || []).map(spec => ({spec, at: Math.min(spec.after ?? text.length, text.length)}))
+    .sort((a, b) => a.at - b.at);
+  let from = 0;
+  for (const {spec, at} of placed) {
+    const before = text.slice(from, at).trim();
+    if (before) message.append(before);
+    const box = message.appendChild(drawChart(spec, false, true));
+    if (text.slice(at).trim()) box.classList.add('between');
+    from = at;
+  }
+  message.append(text.slice(from).trim());
 }
 
-// While the agent works: the lookups so far, then a pulsing line.
+// While the agent works: a chain of what it has done, each step in two or
+// three words, and what it is doing now. The answer replaces it.
 function showWorking(reply, steps) {
   reply.textContent = '';
-  const list = reply.appendChild(el('ul', 'steps'));
-  for (const t of steps) list.appendChild(stepNode(t));
-  reply.appendChild(el('div', 'thinking', steps.length ? 'Working out the answer' : 'Reading your ledger'));
+  const chain = reply.appendChild(el('div', 'chain')), done = [];
+  for (const t of steps) {
+    const name = t.tool === 'check' ? 'Checked the answer' : TOOL_NAMES[t.tool] || t.tool;
+    if (done.at(-1)?.name === name) done.at(-1).times++; else done.push({name, times: 1});
+  }
+  for (const {name, times} of done) chain.appendChild(el('span', '', times > 1 ? `${name} ×${times}` : name));
+  chain.appendChild(el('span', 'now', steps.length ? 'Writing the answer' : 'Reading your ledger'));
   $('log').scrollTop = $('log').scrollHeight;
+}
+
+// Set while an answer is coming: calling it stops the answer. The send button
+// is the stop button for as long as it is set.
+let stopAsking = null;
+function setAsking(stop) {
+  stopAsking = stop;
+  $('send').textContent = stop ? '■' : '↑';
+  $('send').setAttribute('aria-label', stop ? 'Stop' : 'Send');
+  $('send').classList.toggle('stop', !!stop);
+}
+function fillQuestion(text) {
+  $('question').value = text; $('question').oninput(); $('question').focus();
 }
 
 function ask(text) {
   const message = text.trim();
-  if (!message || $('send').disabled) return;
+  if (!message || stopAsking) return;
   $('question').value = ''; $('question').style.height = 'auto';
   const question = addMessage('user', message);
   const reply = addMessage('assistant', '');
@@ -526,7 +645,13 @@ function ask(text) {
   showWorking(reply, steps);
   const entry = startActivity(message);
   entry.bubble = question; entry.classList.add('live');
-  run($('send'), async () => {
+  const connection = new AbortController();
+  let stopped = false;
+  // Stop: tell the server (it saves nothing of a stopped answer), drop the
+  // connection, and hand the question back to be changed or asked again.
+  setAsking(() => { stopped = true; connection.abort(); api('/api/chat/stop', {}).catch(() => {}); });
+  notice('');
+  (async () => {
     let finished = false;
     try {
       await stream('/api/chat/stream', {message, model: $('model').value}, event => {
@@ -551,11 +676,15 @@ function ask(text) {
           entry.dataset.index = index;
         }
         else if (event.type === 'error') throw new Error(event.detail);
-      });
+      }, connection.signal);
       if (!finished) throw new Error('The connection closed before an answer arrived. Try again.');
-    } catch (error) { reply.remove(); entry.remove(); updateActivityCount(); throw error; }
+    } catch (error) {
+      reply.remove(); entry.remove(); updateActivityCount();
+      if (stopped) { showChat(chatLog); fillQuestion(message); }
+      else notice(error.message);
+    } finally { setAsking(null); }
     $('log').scrollTop = $('log').scrollHeight;
-  });
+  })();
 }
 
 // The picker lists every model whose provider has a key, grouped by provider.
@@ -575,6 +704,9 @@ function showModels(models) {
 $('model').onchange = () => localStorage.setItem('megamoney-model', $('model').value);
 
 $('ask').onsubmit = event => { event.preventDefault(); ask($('question').value); };
+// While an answer is coming the button stops it. This is on the click, not the
+// submit: an empty box fails the form's check, so no submit would ever fire.
+$('send').onclick = event => { if (stopAsking) { event.preventDefault(); stopAsking(); } };
 $('question').onkeydown = event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); ask($('question').value); }
 };
@@ -672,23 +804,39 @@ function showChat(chat) {
   showActivity(chat);
 }
 
-// Put a delete button beside a question bubble.
+// Put the rewind and delete buttons beside a question bubble.
 function withRemove(bubble, index) {
   const turn = el('div', 'turn');
   turn.dataset.index = index;
   bubble.replaceWith(turn);
-  turn.append(removeButton(index), bubble);
+  turn.append(rewindButton(index), removeButton(index), bubble);
+}
+
+// Rewind: go back to before a question. It and everything after it are
+// deleted, and its text goes back in the box to change or ask again.
+function rewindButton(index) {
+  const button = el('button', 'remove rewind', '↺');
+  button.title = 'Rewind to here: delete this question and everything after it, and edit it';
+  button.setAttribute('aria-label', button.title);
+  button.onclick = () => {
+    if (stopAsking) return notice('Wait for the current answer to finish, or stop it.');
+    const question = chatLog[index].content;
+    const later = chatLog.slice(index + 2).filter(m => m.role === 'user').length;
+    if (later && !confirm(`Rewind to this question? It and the ${later} after it are deleted.`)) return;
+    run(button, async () => { showChat(await api('/api/chat/rewind', {index, question})); fillQuestion(question); });
+  };
+  return button;
 }
 
 async function deleteTurn(index, button) {
-  if ($('send').disabled) return notice('Wait for the current answer to finish.');
+  if (stopAsking) return notice('Wait for the current answer to finish, or stop it.');
   await run(button, async () => {
     showChat(await api('/api/chat/delete', {index, question: chatLog[index].content}));
   });
 }
 
 for (const button of all('.clear-history')) button.onclick = () => {
-  if ($('send').disabled) return notice('Wait for the current answer to finish.');
+  if (stopAsking) return notice('Wait for the current answer to finish, or stop it.');
   if (confirm('Delete this conversation and its activity log? Your bank data stays.'))
     run(button, async () => { await api('/api/chat/clear', {}); showChat([]); notice('History cleared.', true); });
 };
@@ -703,17 +851,17 @@ function selectTab(name) {
 for (const tab of all('.tabs [data-tab]')) tab.onclick = () => selectTab(tab.dataset.tab);
 
 const narrow = () => matchMedia('(max-width: 1000px)').matches;
+// The overview starts closed on every load; it is open only while the user has it open.
 function showPanel(open) {
   $('panel').hidden = !open;
   $('panel-toggle').setAttribute('aria-pressed', open);
-  if (!narrow()) localStorage.setItem('megamoney-panel', open ? 'open' : 'closed');
 }
 $('panel-toggle').onclick = () => showPanel($('panel').hidden);
 $('panel-close').onclick = () => showPanel(false);
-// Becoming narrow closes the drawer; becoming wide brings back the saved choice.
-matchMedia('(max-width: 1000px)').addEventListener('change', event =>
-  showPanel(!event.matches && localStorage.getItem('megamoney-panel') !== 'closed'));
-showPanel(!narrow() && localStorage.getItem('megamoney-panel') !== 'closed');
+// Becoming narrow closes the drawer.
+matchMedia('(max-width: 1000px)').addEventListener('change', e => { if (e.matches) showPanel(false); });
+localStorage.removeItem('megamoney-overview');   // the choice an earlier version remembered
+showPanel(false);
 
 // A row that asks the chat a question when clicked.
 function askable(node, question) {
@@ -843,6 +991,7 @@ function showDashboard(d) {
 
   // Charts
   $('categories').replaceChildren(d.categories ? drawChart(d.categories, true) : el('span', 'none', 'No spending in the last 30 days.'));
+  drawSpent(d.spent);
   $('cash-flow').replaceChildren(d.cash_flow ? drawChart(d.cash_flow, true) : el('span', 'none', 'Nothing on file yet.'));
 
   const l = d.leads, leadQuestion = 'Is there any money I could get back?';
@@ -887,14 +1036,14 @@ function memoryRow(m) {
 function drawMemory() {
   const query = $('memory-search').value.trim().toLowerCase();
   const shown = memoryItems.filter(m => !query || m.text.toLowerCase().includes(query));
-  for (const [kind, list, countId, empty] of [
-      ['correction', 'corrections', 'corrections-count', 'None yet. Say something like "that Columbia payment is tuition, not a gas bill".'],
-      ['note', 'notes', 'notes-count', 'None yet. Say something like "my food budget is $300 a month", or add one above.']]) {
+  for (const [kind, list, countId] of [
+      ['correction', 'corrections', 'corrections-count'], ['note', 'notes', 'notes-count']]) {
     const items = shown.filter(m => m.kind === kind);
     $(list).replaceChildren(...items.map(memoryRow));
-    if (!items.length) $(list).appendChild(el('li', 'none', query ? 'No match.' : empty));
+    if (!items.length) $(list).appendChild(el('li', 'none', 'No match.'));
     const total = memoryItems.filter(m => m.kind === kind).length;
     $(countId).textContent = total || '';
+    $(`${list}-card`).hidden = !total;   // a kind with nothing saved has no section
   }
 }
 
@@ -922,6 +1071,20 @@ $('memory-add').onsubmit = event => {
   });
 };
 
+// The picture on the start page: the last 30 days as bubbles, one a merchant
+// (planning.everyday_spending leaves out rent and charges that repeat on their own).
+// It is drawn again only when the numbers change, so it does not replay itself.
+let spentDrawn = '';
+function drawSpent(spec) {
+  const key = JSON.stringify(spec || null);
+  if (key === spentDrawn) return;
+  spentDrawn = key;
+  const chart = spec && window.bubbleChart?.(spec, {bare: true, float: true, fill: true,
+    onPick: label => ask(`What did I spend at ${label} in the last 30 days?`)});
+  $('spent').hidden = !chart;
+  $('spent-chart').replaceChildren(...(chart ? [chart] : []));
+}
+
 async function loadDashboard() {
   try { showDashboard(await api('/api/dashboard')); }
   catch (error) { $('data-synced').textContent = `Could not load the overview: ${error.message}`; }
@@ -934,14 +1097,32 @@ function showBank(bank) {
     notice('No transactions yet. Your bank may still be sending them; press Sync now in a minute.', true);
 }
 
+// The cover is the start page. A visitor who is not signed in sees it first,
+// then the login screen, and the browser's back button leads from the login
+// screen back to it. Someone signed in reaches it only by logging out.
+let pastCover = false;
+function showCover() { $('cover').hidden = pastCover; $('auth').hidden = !pastCover; }
+async function leaveCover() {
+  pastCover = true;
+  if (!history.state?.past) history.pushState({past: true}, '');
+  await refresh();
+  if (!$('auth').hidden) $('username').focus();
+}
+for (const id of ['cover-start', 'cover-login']) $(id).onclick = leaveCover;
+window.addEventListener('popstate', event => {
+  if (event.state?.past) return leaveCover();
+  pastCover = false; refresh();
+});
+
 async function refresh() {
   let me;
   try { me = await api('/api/me'); }
   catch (error) {
     if (error.status !== 401) notice(error.message);
-    $('auth').hidden = false; $('bind').hidden = true; $('chat').hidden = true;
+    showCover(); $('bind').hidden = true; $('chat').hidden = true;
     return;
   }
+  $('cover').hidden = true;
   // A bank with no opening report yet goes to the report, not to the chat.
   const openReport = !!me.bank && !me.report_seen;
   $('auth').hidden = true; $('bind').hidden = !!me.bank;
@@ -1004,7 +1185,10 @@ $('auth-form').onsubmit = event => { event.preventDefault();
 $('register').onclick = () => run($('register'), async () => {
   await api('/api/register', credentials()); await refresh(); });
 for (const button of all('.logout'))
-  button.onclick = () => run(button, async () => { await api('/api/logout', {}); $('password').value = ''; await refresh(); });
+  button.onclick = () => run(button, async () => { await api('/api/logout', {}); $('password').value = '';
+    if (history.state?.past) history.back();   // the entry before the login screen is the cover
+    else { pastCover = false; await refresh(); }
+  });
 
 refresh();
 </script>

@@ -3,6 +3,7 @@ Each test checks that a planted fact comes back, or that something that should
 be left out is."""
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -84,6 +85,12 @@ def test_unusual_flags_only_the_mislabelled_tuition(user):
     assert [(t["merchant"], t["amount"]) for t in flagged] == [("Columbia Gas", FACTS["tuition"])]
     row = ledger.search_transactions(user, terms=["columbia gas"])["transactions"][0]
     assert "label may be wrong" in row["unusual"]
+
+
+def test_a_large_charge_paid_in_person_is_not_called_mislabelled(user):
+    next(t for t in user["transactions"].values() if t["merchant"] == "Columbia Gas")["channel"] = "in store"
+    row = ledger.search_transactions(user, terms=["columbia gas"])["transactions"][0]
+    assert "paid in person" in row["unusual"] and "label may be wrong" not in row["unusual"]
 
 
 def test_summary_by_month_adds_up(user):
@@ -171,3 +178,86 @@ def test_search_marks_card_payments_and_savings_transfers_as_not_spending(user):
     assert rows and all("not_spending" in r for r in rows)
     netflix = ledger.search_transactions(user, terms=["netflix"])["transactions"]
     assert netflix and not any("not_spending" in r for r in netflix)
+
+
+# ---- Where it was spent, and the merchant's details ---------------------------
+
+RAW = {"transaction_id": "t1", "account_id": "a1", "date": "2026-11-03", "amount": 23.5,
+       "name": "UBER EATS", "merchant_name": "Uber Eats", "payment_channel": "in store",
+       "location": {"address": None, "city": "New York", "region": "NY", "postal_code": None},
+       "merchant_entity_id": "m-1", "website": "ubereats.com", "logo_url": None,
+       "counterparties": [{"name": "Uber Eats", "type": "marketplace", "logo_url": "https://logos.test/ue.png"},
+                          {"name": "Square", "type": "payment_terminal", "logo_url": "https://logos.test/sq.png"}]}
+
+
+def test_trim_keeps_where_and_what_it_went_through():
+    t = ledger.trim(RAW)
+    assert t["channel"] == "in store" and t["place"] == {"city": "New York", "region": "NY"}
+    assert t["merchant_id"] == "m-1" and t["website"] == "ubereats.com"
+    assert t["via"] == [{"type": "marketplace", "name": "Uber Eats"}, {"type": "payment_terminal", "name": "Square"}]
+
+
+def test_trim_takes_a_logo_only_from_the_merchant_itself():
+    assert ledger.trim(RAW)["logo"] == "https://logos.test/ue.png"          # its own, not Square's
+    assert ledger.trim({**RAW, "merchant_name": "Corner Deli"})["logo"] == ""
+    assert ledger.trim({k: v for k, v in RAW.items() if k not in ("location", "counterparties")})["place"] == {}
+
+
+def test_search_by_city_channel_and_what_it_went_through(user):
+    user["transactions"]["t1"] = ledger.trim(RAW)
+    assert ledger.search_transactions(user, city="new york")["count"] == 1
+    assert ledger.search_transactions(user, city="Boston")["count"] == 0
+    assert ledger.search_transactions(user, terms=["square"])["count"] == 1
+    row = ledger.search_transactions(user, channel="in store")["transactions"][0]
+    assert row["city"] == "New York, NY" and row["channel"] == "in store" and row["through"] == "Square"
+    by_city = ledger.spending_summary(user, group_by="city")["groups"]
+    assert {"group": "New York, NY", "total": 23.5, "count": 1} in by_city
+
+
+def test_logos_come_from_the_library_first_then_the_bank(user, monkeypatch):
+    user["transactions"] = {"t1": ledger.trim(RAW),
+                            "t2": ledger.trim({**RAW, "transaction_id": "t2", "merchant_name": "Corner Deli",
+                                               "logo_url": "https://logos.test/deli.png"}),
+                            "t3": ledger.trim({**RAW, "transaction_id": "t3", "merchant_name": None,
+                                               "merchant_entity_id": None, "name": "PAYPAL *SAM", "counterparties": []}),
+                            "t4": ledger.trim({**RAW, "transaction_id": "t4", "merchant_name": "PayPal Diner",
+                                               "counterparties": []})}
+    monkeypatch.setattr(ledger, "_LIBRARY", {"ubereats", "paypal"})
+    assert ledger.logos(user) == {"Uber Eats": "/static/logos/ubereats.svg",          # sharper than the bank's
+                                  "Corner Deli": "https://logos.test/deli.png",       # the bank's, when we keep none
+                                  "PAYPAL *SAM": "/static/logos/paypal.svg"}          # a line with no merchant: its brand
+    monkeypatch.setattr(ledger, "_LIBRARY", set())
+    assert ledger.logos(user)["Uber Eats"] == "https://logos.test/ue.png"
+
+
+def test_every_library_logo_is_a_plain_square_drawing():
+    import re
+    files = sorted((Path(ledger.__file__).parent.parent / "static" / "logos").glob("*.svg"))
+    assert files and {f.stem for f in files} == ledger._LIBRARY
+    for f in files:
+        text = f.read_text()
+        assert re.fullmatch(r"[a-z0-9]+", f.stem) and 'viewBox="0 0 48 48"' in text
+        assert set(re.findall(r"<([a-zA-Z]+)", text)) <= {"svg", "title", "g", "image", "path", "rect", "circle", "ellipse",
+                                                           "polygon", "polyline", "line"}, f.name
+        # Nothing that runs or reaches out: a picture inside is carried in the file itself.
+        assert not re.search(r"script|\son[a-z]+=|url\(", text), f.name
+        assert all(link.startswith("data:image/png;base64,") for link in re.findall(r'href="([^"]*)"', text)), f.name
+
+
+def test_everyday_spending_is_by_merchant_without_rent_or_recurring_bills(user, today):
+    from src import planning
+    spec = planning.everyday_spending(user)
+    recurring = {r["merchant"] for r in ledger.recurring_charges(user, today)["recurring"]}
+    assert spec["type"] == "bubble" and 0 < len(spec["labels"]) <= planning.BUBBLES
+    assert not any("LANDLORD" in label.upper() for label in spec["labels"])
+    # A merchant that only bills on a schedule is gone; one with other purchases keeps those.
+    automatic = ledger.recurring_ids(user)
+    start = (today - timedelta(days=29)).isoformat()
+    for label, value in zip(spec["labels"], spec["series"][0]["values"]):
+        rows = [t for t in user["transactions"].values() if t["merchant"] == label
+                and start <= t["date"] <= today.isoformat() and ledger.spent(t) and t["id"] not in automatic
+                and t["subcategory"] != "RENT_AND_UTILITIES_RENT"]
+        assert rows and value == round(sum(t["amount"] for t in rows), 2)
+    assert spec["series"][0]["values"] == sorted(spec["series"][0]["values"], reverse=True)
+    assert spec["logos"] == [ledger.logos(user).get(label, "") for label in spec["labels"]]
+    assert recurring - set(spec["labels"])     # at least one subscription-only merchant was dropped

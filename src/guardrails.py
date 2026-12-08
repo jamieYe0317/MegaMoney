@@ -20,6 +20,8 @@ so the order of checks is in one place.
 import re
 from datetime import date
 
+from . import prompts
+
 MAX_MESSAGE = 2000
 
 # ---- Input -------------------------------------------------------------------
@@ -240,9 +242,9 @@ def check_reply(reply: str, system_prompt: str) -> tuple[str | None, str]:
 CLAIMED_SAVE = re.compile(
     r"\bI(?:'ve| have|'ll| will)?\s+(?:now\s+)?(?:noted|saved|remembered|recorded|stored|made a note)\b"
     r"|\bI'll remember\b|\b(?:saved|noted) (?:that|this|it)\b|\bsaved (?:to|in) (?:your )?memory\b", re.I)
-UNSAVED_NOTE = ("Check before answering: your answer says you saved or noted something, but no "
-                "remember call succeeded. Fix the call and save it, or tell the user it was not saved.")
-BROKEN_NOTE = "Check before answering: your answer was empty or cut off. Answer the user's question in full."
+UNSAVED_NOTE = prompts.load("checks/unsaved-memory")
+BROKEN_NOTE = prompts.load("checks/broken-answer")
+REWRITE_NOTE = prompts.load("checks/rewrite")
 
 
 def claims_saved(reply: str) -> bool:
@@ -258,16 +260,10 @@ def too_short(reply: str) -> bool:
 def revision_note(missing: list[float]) -> str:
     listed = ", ".join(f"${a:,.2f}" for a in missing)
     verb = "appears" if len(missing) == 1 else "appear"
-    return (f"Check before answering: {listed} {verb} in no tool result, the ledger map or "
-            "memory. Rewrite your answer using only amounts from those (call a tool if you "
-            "need one, and use the totals tools give rather than adding up yourself), or "
-            "leave the amount out.")
+    return prompts.load("checks/unsupported-amounts").format(listed=listed, verb=verb)
 
 
 def date_revision_note(missing: list[str]) -> str:
     listed = ", ".join(missing)
     verb = "appears" if len(missing) == 1 else "appear"
-    return (f"Check before answering: {listed} {verb} in no tool result, the ledger map or "
-            "memory. Give only dates that came from a row you were shown, or say which "
-            "month or period you mean without a day.")
-
+    return prompts.load("checks/unsupported-dates").format(listed=listed, verb=verb)

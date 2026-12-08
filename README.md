@@ -39,6 +39,9 @@ docker compose up --build
 Open <http://localhost:8000>, create an account, and press **Connect bank**.
 In Sandbox, pick any bank and sign in with `user_good` / `pass_good`.
 
+To look around without a bank, press **Log in** with the username and password left empty:
+that opens the demo account, which holds sample data (a made-up year of a New York college student, `src/demo_data.py`) and needs no Plaid keys.
+
 Accounts, bank links and chats are saved in `data/db.json`, so they survive a restart.
 Stop with `docker compose down`.
 
