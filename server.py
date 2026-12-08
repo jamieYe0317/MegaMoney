@@ -56,6 +56,14 @@ class Message(BaseModel):
     model: str = ""
 
 
+class ModelChoice(BaseModel):
+    model: str = ""
+
+
+class ReportPicks(BaseModel):
+    ids: list[str] = []
+
+
 # ---- Login -----------------------------------------------------------------
 
 def now() -> str:
@@ -124,7 +132,9 @@ def me(username: str = Depends(current_user)) -> dict:
         "institution": user["bank"]["institution"], "linked_at": user["bank"]["linked_at"],
         "accounts": ledger.list_accounts(user)["accounts"], **ledger.coverage(user)}
     return {"username": username, "bank": bank, "plaid_env": plaid.env(),
-            "plaid_ready": plaid.configured(), "models": agent.models()}
+            "plaid_ready": plaid.configured(), "models": agent.models(),
+            # The opening report is shown once, right after a bank is connected.
+            "report_seen": bool(user.get("report"))}
 
 
 # ---- Bank binding ------------------------------------------------------------
@@ -194,7 +204,7 @@ def disconnect(username: str = Depends(current_user)) -> dict:
         except plaid.PlaidError:
             pass   # e.g. the user already revoked access at the bank
     with store.edit() as db:
-        db["users"][username].update(bank=None, accounts=[], transactions={}, chat=[])
+        db["users"][username].update(bank=None, accounts=[], transactions={}, chat=[], report=None)
     return me(username)
 
 
@@ -425,6 +435,43 @@ def opening_report(username: str = Depends(current_user)) -> dict:
     return {**report.report(memory.view(saved)),
             "institution": saved["bank"]["institution"],
             "complete": saved["bank"].get("status") == plaid.HISTORY_COMPLETE}
+
+
+@app.post("/api/report/recommend")
+def recommend_plans(body: ModelChoice, username: str = Depends(current_user)) -> dict:
+    """The one model call in the report: it reorders the suggestions and may
+    write a line for each. The page shows the computed order until this
+    answers, and keeps it if this fails."""
+    saved = store.read()["users"][username]
+    if not saved["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    user = memory.view(saved)
+    available = [m["id"] for m in agent.models()]
+    model = body.model if body.model in available else (available[0] if available else "")
+    return report.rank(report.suggestions(user), report.findings(user), model)
+
+
+@app.post("/api/report/accept")
+def accept_plans(body: ReportPicks, username: str = Depends(current_user)) -> dict:
+    """Save the plans the user picked and close the report. An empty list is
+    how the page says the report was skipped: it is still marked as seen."""
+    saved = store.read()["users"][username]
+    if not saved["bank"]:
+        raise HTTPException(409, "Connect a bank first.")
+    offered = {s["id"]: s for s in report.suggestions(memory.view(saved))}
+    unknown = [i for i in body.ids if i not in offered]
+    if unknown:
+        raise HTTPException(400, "That suggestion is no longer on offer. Reload the page.")
+    picked = [offered[i] for i in body.ids]
+    with chat_locks[username], store.edit() as db:
+        user = db["users"][username]
+        for s in picked:
+            if s["kind"] == "budget":
+                planning.set_budget(user, s["name"], s["limit"], s["category"], s["terms"])
+            elif s["kind"] == "goal":
+                planning.set_goal(user, s["name"], s["target"], s["deadline"])
+        user["report"] = {"seen_at": now(), "accepted": list(body.ids)}
+    return {**dashboard(username), "question": report.first_question(picked)}
 
 
 @app.get("/")

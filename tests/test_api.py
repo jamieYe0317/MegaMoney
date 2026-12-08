@@ -166,6 +166,46 @@ def test_opening_report_uses_corrections(client, today):
     assert before != after
 
 
+def test_accepting_a_suggestion_saves_a_real_plan_and_closes_the_report(client, today):
+    link_bank(today)
+    assert client.get("/api/me").json()["report_seen"] is False
+    offered = client.get("/api/report").json()["suggestions"]
+    budget = next(s for s in offered if s["kind"] == "budget")
+    after = client.post("/api/report/accept", json={"ids": [budget["id"]]}).json()
+    assert [b["name"] for b in after["budgets"]] == [budget["name"]]
+    assert after["budgets"][0]["limit"] == budget["limit"]
+    assert budget["name"] in after["question"]
+    assert client.get("/api/me").json()["report_seen"] is True
+
+
+def test_skipping_the_report_saves_nothing_but_still_closes_it(client, today):
+    link_bank(today)
+    after = client.post("/api/report/accept", json={"ids": []}).json()
+    assert after["budgets"] == [] and after["goals"] == []
+    assert after["question"].endswith("?")
+    assert client.get("/api/me").json()["report_seen"] is True
+
+
+def test_a_suggestion_that_is_no_longer_offered_is_refused(client, today):
+    link_bank(today)
+    assert client.post("/api/report/accept", json={"ids": ["budget-yacht"]}).status_code == 400
+
+
+def test_disconnecting_the_bank_brings_the_report_back(client, today, monkeypatch):
+    link_bank(today)
+    client.post("/api/report/accept", json={"ids": []})
+    monkeypatch.setattr(plaid, "remove", lambda token: None)
+    client.post("/api/plaid/disconnect", json={})
+    assert client.get("/api/me").json()["report_seen"] is False
+
+
+def test_recommend_falls_back_to_the_computed_order_with_no_model(client, today, monkeypatch):
+    link_bank(today)
+    monkeypatch.setattr(agent, "models", lambda: [])
+    ranked = client.post("/api/report/recommend", json={}).json()
+    assert ranked["ranked_by"] == "" and ranked["suggestions"]
+
+
 def test_memory_notes_can_be_added_and_deleted(client, today):
     link_bank(today)
     d = client.post("/api/memory/add", json={"text": "Saving for a trip in June."}).json()
