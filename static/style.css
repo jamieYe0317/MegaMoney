@@ -342,11 +342,17 @@ main.fresh .composer-wrap { flex: 1; }
 .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
        height: 100%; border: 0; background: none; padding: 0; gap: 4px; }
 .bar .fill { width: 100%; background: var(--ink); border-radius: 3px 3px 0 0; min-height: 2px;
-             transition: background var(--dur-1) var(--ease); }
+             transition: background var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease); }
 .bar.partial .fill { background: #c9c9c9; }
 .bar .value { font-size: 10px; color: var(--muted); font-variant-numeric: var(--figures); white-space: nowrap; }
 .bar .label { font-size: var(--step--2); color: var(--faint); }
-.bar:hover .fill { background: var(--muted); }
+/* The month pointed at keeps its colour and the others step back. The month still
+   under way is light to begin with, so it darkens a little to stand out. */
+.bar.ask:hover { background: none; }
+.bar .value, .bar .label { transition: opacity var(--dur-2) var(--ease); }
+.bars:has(.bar:hover, .bar:focus-visible) .bar:not(:hover, :focus-visible) .fill { opacity: .22; }
+.bars:has(.bar:hover, .bar:focus-visible) .bar:not(:hover, :focus-visible) :is(.value, .label) { opacity: .5; }
+.bar.partial:is(:hover, :focus-visible) .fill { background: var(--faint); }
 
 #activity { list-style: none; margin: 0; padding: 0; }
 #activity > li { border-radius: var(--r-md); padding: 10px; margin: 0 -10px 4px; }
@@ -418,6 +424,9 @@ main.fresh .composer-wrap { flex: 1; }
            font-size: var(--step--2); border-radius: var(--r-sm); padding: 6px 9px; line-height: 1.45;
            white-space: nowrap; box-shadow: var(--shadow-3); }
 #viz-tip b { font-weight: 600; }
+#viz-tip.hint { white-space: normal; width: max-content; max-width: 280px; text-align: center; }
+#viz-tip.hint > * { display: block; }
+#viz-tip.hint b + span { opacity: .72; }
 .meter { height: 8px; border-radius: var(--r-pill); background: var(--paper-3); overflow: hidden;
          margin: 6px 0 2px; display: flex; }
 .meter i { display: block; height: 100%; background: var(--series-1); border-radius: var(--r-pill); }

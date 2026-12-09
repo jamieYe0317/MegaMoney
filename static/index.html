@@ -361,14 +361,42 @@ const tip = document.body.appendChild(el('div'));
 tip.id = 'viz-tip'; tip.hidden = true;
 function hover(node, title, lines) {
   node.addEventListener('mousemove', event => {
+    clearTimeout(hintTimer);
+    tip.className = '';
     tip.replaceChildren(el('b', '', title));
     for (const [name, value] of lines) { tip.appendChild(el('br')); tip.appendChild(document.createTextNode(`${name}: ${money(value)}`)); }
     tip.hidden = false;
     const x = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
     tip.style.left = `${x}px`; tip.style.top = `${event.clientY - tip.offsetHeight - 10}px`;
   });
-  node.addEventListener('mouseleave', () => { tip.hidden = true; });
+  node.addEventListener('mouseleave', hideTip);
 }
+
+// What clicking something does, in the same tooltip, held still above it instead
+// of following the pointer. Shown for the keyboard as well as the mouse.
+// `lines` is the text, the first in bold when there are two. `over` is the part
+// to sit above, and `wait` keeps it from flashing while the pointer crosses a list.
+let hintTimer;
+function hideTip() { clearTimeout(hintTimer); tip.hidden = true; }
+function hint(node, lines, {over = node, wait = 0} = {}) {
+  const show = () => {
+    if (!node.isConnected) return;
+    tip.className = 'hint';
+    tip.replaceChildren(...lines.map((line, i) => el(i || lines.length === 1 ? 'span' : 'b', '', line)));
+    tip.hidden = false;
+    const at = over.getBoundingClientRect();
+    const x = Math.max(8, Math.min(at.left + at.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8));
+    const above = at.top - tip.offsetHeight - 6;
+    tip.style.left = `${x}px`; tip.style.top = `${above >= 8 ? above : at.bottom + 6}px`;
+  };
+  node.addEventListener('mouseenter', () => { hideTip(); hintTimer = setTimeout(show, wait); });
+  node.addEventListener('mouseleave', hideTip);
+  node.addEventListener('focus', () => { if (node.matches(':focus-visible')) show(); });
+  node.addEventListener('blur', hideTip);
+  node.addEventListener('click', hideTip);
+}
+addEventListener('scroll', hideTip, true);
+addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
 
 function niceStep(x) {
   const pow = 10 ** Math.floor(Math.log10(x || 1));
@@ -985,9 +1013,11 @@ $('chat-toggle').onclick = () =>
   setView('dash', document.querySelector('.layout').classList.contains('chat-hidden'));
 setView(localStorage.getItem('megamoney-view') === 'dash' ? 'dash' : 'chat');
 
-// A row that asks the chat a question when clicked.
-function askable(node, question) {
-  node.classList.add('ask'); node.title = `Ask: ${question}`;
+// A row that asks the chat a question when clicked. Its tooltip is the question,
+// unless the caller gives it a hint of its own.
+function askable(node, question, ownHint) {
+  node.classList.add('ask'); node.setAttribute('aria-description', `Ask: ${question}`);
+  if (!ownHint) hint(node, [`Ask: ${question}`], {wait: 350});
   node.onclick = () => { if (inDash() && !chatShown()) setView(narrow() ? 'chat' : 'dash', true); ask(question); };
   return node;
 }
@@ -1002,6 +1032,7 @@ function row(name, detail, amount, extra) {
 }
 
 function showDashboard(d) {
+  hideTip();   // what it points at is about to be drawn again
   const b = d.bank;
   const days = b.first_date ? (new Date(b.last_date) - new Date(b.first_date)) / 864e5 : 0;
   const stat = (value, label) => { const box = el('div'); box.appendChild(el('strong', '', value));
@@ -1027,12 +1058,15 @@ function showDashboard(d) {
     const date = new Date(m.month + '-01T00:00');
     const name = date.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
     const bar = askable(el('button', `bar${m.month === thisMonth ? ' partial' : ''}`),
-                        `How much did I spend in ${name}, by category?`);
-    bar.appendChild(el('span', 'value', `$${Math.round(m.total).toLocaleString()}`));
+                        `How much did I spend in ${name}, by category?`, true);
+    const total = `$${Math.round(m.total).toLocaleString()}`;
+    const value = bar.appendChild(el('span', 'value', total));
     bar.appendChild(el('span', 'fill')).style.height = `${Math.max(2, 100 * m.total / top) * .78}%`;
     bar.appendChild(el('span', 'label', date.toLocaleDateString(undefined, {month: 'short'}) +
                        (m.month === thisMonth ? '*' : '')));
-    if (m.month === thisMonth) bar.title += ' (month so far)';
+    const when = m.month === thisMonth ? `${name} so far` : name;
+    bar.setAttribute('aria-label', `${when}: ${total}`);
+    hint(bar, [`${when} · ${total}`, 'Click to see it by category'], {over: value});
     $('months').appendChild(bar);
   }
   if (!d.months.length) $('months').appendChild(el('span', 'none', 'No spending on file yet.'));
