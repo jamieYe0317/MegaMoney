@@ -454,6 +454,17 @@ main.fresh .composer-wrap { flex: 1; }
          margin: 6px 0 2px; display: flex; }
 .meter i { display: block; height: 100%; background: var(--series-1); border-radius: var(--r-pill); }
 .meter.over i { background: var(--over); }
+/* Opening the overview (growIn in index.html): every bar grows once from its
+   baseline, each a touch after the one before it. Only the bars move. */
+@media (prefers-reduced-motion: no-preference) {
+  .enter :where(.bar .fill, .mark, .meter i) { animation: var(--dur-4) var(--ease) calc(var(--i, 0) * 25ms) backwards; }
+  .enter .bar .fill { animation-name: bar-up; transform-origin: bottom; }
+  .enter .mark { animation-name: bar-up; transform-box: fill-box; transform-origin: bottom; }
+  .enter #categories .mark { animation-name: bar-across; transform-origin: left; }
+  .enter .meter i { animation-name: bar-across; transform-origin: left; }
+}
+@keyframes bar-up { from { transform: scaleY(0); } }
+@keyframes bar-across { from { transform: scaleX(0); } }
 .rows li.plan { display: block; }
 .plan .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .plan .top .right { display: flex; align-items: center; gap: 4px; }

@@ -1063,6 +1063,7 @@ function row(name, detail, amount, extra) {
 
 function showDashboard(d) {
   hideTip();   // what it points at is about to be drawn again
+  $('tab-overview').classList.remove('enter');
   const b = d.bank;
   const days = b.first_date ? (new Date(b.last_date) - new Date(b.first_date)) / 864e5 : 0;
   const stat = (value, label) => { const box = el('div'); box.appendChild(el('strong', '', value));
@@ -1171,7 +1172,28 @@ function showDashboard(d) {
     row('Subscription price rises', `${l.price_rises} found`, ''), leadQuestion));
   for (const li of $('leads').children) li.querySelector('.amount').classList.add('lead');
   if (!$('leads').children.length) $('leads').appendChild(el('li', 'none', 'Nothing found.'));
+  overviewDrawn = true; growIn();
 }
+
+// The overview's bars grow from their baseline each time it is opened. A sync or
+// an edit while it is open redraws them without it. The amounts are there from
+// the start, so nothing has to be waited for.
+let overviewDrawn = false, grown = false, growTimer;
+function growIn() {
+  const tab = $('tab-overview');
+  if (!tab.offsetWidth) {   // another screen or tab is up: the next look is a new one
+    grown = false; tab.classList.remove('enter');
+    return;
+  }
+  if (grown || !overviewDrawn) return;
+  grown = true;
+  for (const bars of ['#months > .bar', '#categories svg > g', '#cash-flow svg > g', '#budgets > .plan', '#goals > .plan'])
+    all(bars).forEach((bar, i) => bar.style.setProperty('--i', i));
+  tab.classList.add('enter');
+  clearTimeout(growTimer);
+  growTimer = setTimeout(() => tab.classList.remove('enter'), 1000);
+}
+new ResizeObserver(growIn).observe($('tab-overview'));   // it has no size while it is out of sight
 
 // ---- Memory tab ----
 const pretty = category => (category || '').toLowerCase().replaceAll('_', ' ');
