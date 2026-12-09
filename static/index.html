@@ -186,6 +186,25 @@
     <section id="settings" hidden aria-labelledby="settings-title">
       <div class="settings-col">
         <h2 id="settings-title">Settings</h2>
+        <h3 class="settings-section">Long-term memory</h3>
+        <p class="settings-intro">What MegaMoney keeps between conversations. Your <b>profile</b> is read in every
+          conversation. <b>Notes</b> are used when a question is about them. <b>Corrections</b> change how your
+          transactions are labeled. Pause one to stop using it without deleting it.</p>
+
+        <div class="card">
+          <h3>Add a profile fact</h3>
+          <form id="profile-add" class="set-form">
+            <input id="profile-text" maxlength="300" autocomplete="off"
+                   placeholder="I get paid $2,150 every two weeks">
+            <div class="cover-fields" id="profile-cover"></div>
+            <div class="set-actions"><button type="submit" class="primary small" id="profile-save">Save fact</button></div>
+          </form>
+        </div>
+
+        <div class="card"><h3>Profile <span id="set-profile-count"></span></h3><ul class="rows set-list" id="set-profile"></ul></div>
+        <div class="card"><h3>Notes <span id="set-note-count"></span></h3><ul class="rows set-list" id="set-note"></ul></div>
+        <div class="card"><h3>Corrections <span id="set-correction-count"></span></h3><ul class="rows set-list" id="set-correction"></ul></div>
+
         <h3 class="settings-section">Email alerts</h3>
         <p class="settings-intro">Get an email when something in your accounts needs a look. Each alert is sent once,
           and emails hold summary figures only, never account numbers.</p>
@@ -257,25 +276,6 @@
           <h3>Recent alerts <button type="button" class="ghost small" id="alert-check">Check now</button></h3>
           <ul class="alert-history" id="alert-history"></ul>
         </div>
-
-        <h3 class="settings-section">Long-term memory</h3>
-        <p class="settings-intro">What MegaMoney keeps between conversations. Your <b>profile</b> is read in every
-          conversation. <b>Notes</b> are used when a question is about them. <b>Corrections</b> change how your
-          transactions are labeled. Pause one to stop using it without deleting it.</p>
-
-        <div class="card">
-          <h3>Add a profile fact</h3>
-          <form id="profile-add" class="set-form">
-            <input id="profile-text" maxlength="300" autocomplete="off"
-                   placeholder="I get paid $2,150 every two weeks">
-            <div class="cover-fields" id="profile-cover"></div>
-            <div class="set-actions"><button type="submit" class="primary small" id="profile-save">Save fact</button></div>
-          </form>
-        </div>
-
-        <div class="card"><h3>Profile <span id="set-profile-count"></span></h3><ul class="rows set-list" id="set-profile"></ul></div>
-        <div class="card"><h3>Notes <span id="set-note-count"></span></h3><ul class="rows set-list" id="set-note"></ul></div>
-        <div class="card"><h3>Corrections <span id="set-correction-count"></span></h3><ul class="rows set-list" id="set-correction"></ul></div>
       </div>
     </section>
   </div>
