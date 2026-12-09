@@ -61,6 +61,16 @@ def test_every_demo_login_starts_at_the_opening_report(client):
     assert client.get("/api/me").json()["report_seen"] is False
 
 
+def test_every_demo_login_forgets_the_last_visitors_email_alerts(client):
+    """The demo account is shared: the next visitor must not see the address or send mail to it."""
+    client.post("/api/login", json={"username": "", "password": ""})
+    with store.edit() as db:
+        db["users"][demo.NAME]["alerts"] = {"email": "visitor@example.com", "on": True, "since": "2026-01-01"}
+    client.post("/api/login", json={"username": "", "password": ""})
+    found = client.get("/api/alerts").json()
+    assert found["email"] == "" and not found["on"] and not found["history"]
+
+
 def test_the_demo_account_keeps_its_sample_bank(client):
     client.post("/api/login", json={"username": "", "password": ""})
     before = store.read()["users"][demo.NAME]["transactions"]

@@ -20,7 +20,8 @@ NAME = "Demo"
 
 def enter() -> str:
     """Log in to the demo account: make it if it is missing, bring its dates up
-    to today, and put the opening report back so every visit starts with it.
+    to today, put the opening report back so every visit starts with it, and
+    forget the last visitor's alert settings: everyone shares this account.
     Returns the account's name."""
     today = date.today()
     with store.edit() as db:
@@ -35,4 +36,5 @@ def enter() -> str:
             t["date"] = (date.fromisoformat(t["date"]) + timedelta(days)).isoformat()
         user["as_of"] = today.isoformat()
         user["report"] = None
+        user.pop("alerts", None)
     return NAME
