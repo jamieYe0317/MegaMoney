@@ -157,6 +157,11 @@ header { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 
 /* The account and Sync sit in the window's bottom left corner: over the foot of
    the sidebar when it is open, beside the conversation when it is closed. */
 .foot { position: absolute; left: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; }
+/* A page that scrolls behind that corner ends in a strip of its own colour: what
+   scrolls fades out above the buttons, and the last row always clears them. */
+.layout.dash #panel::after, #settings::after { content: ""; display: block; flex: none; position: sticky; bottom: 0;
+    z-index: 1; height: 76px; background: linear-gradient(transparent, var(--soft) 26px); }
+.layout.dash #panel, #settings { scroll-padding-bottom: 76px; }
 .menu { position: relative; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--ink);
           color: var(--paper); font-size: 14px; font-weight: 600; }
@@ -373,14 +378,14 @@ main.fresh .composer-wrap { flex: 1; }
 /* ---- Overview screen: the overview fills the page, the chat shrinks -------- */
 .tabs-spacer { flex: 1; }
 .ghost.small { height: 30px; padding: 0 10px; font-size: var(--step--1); align-self: center; margin-bottom: 4px; }
-.layout.dash #panel { flex: 1; width: auto; border-left: 0; overflow-y: auto; }
+.layout.dash #panel { flex: 1; width: auto; border-left: 0; overflow-y: auto; padding-bottom: 0; }
 /* The panel scrolls, not the tab, so the card columns can grow downward. */
 .layout.dash .tab { flex: none; overflow: visible; }
 .layout.dash .tabs { position: sticky; top: 0; z-index: 1; background: var(--soft); }
 .layout.dash main { flex: none; width: 380px; order: 2; border-left: 1px solid var(--line); }
 .layout.dash.chat-hidden main { display: none; }
 .layout.dash .tabs { padding: 10px 24px 0; }
-.layout.dash .tab { padding: 20px 24px 32px; }
+.layout.dash .tab { padding: 20px 24px 0; }
 .layout.dash #tab-overview { columns: 3 300px; column-gap: 16px; }
 .layout.dash #tab-overview > * { break-inside: avoid; }
 .layout.dash #tab-overview > .hint { column-span: all; }
@@ -472,7 +477,7 @@ main.fresh .composer-wrap { flex: 1; }
 /* ---- Settings: long-term memory -------------------------------------------- */
 #settings { flex: 1; overflow-y: auto; background: var(--soft); }
 .layout.settings main { display: none; }
-.settings-col { max-width: 760px; margin: 0 auto; padding: 32px 24px 48px; }
+.settings-col { max-width: 760px; margin: 0 auto; padding: 32px 24px 0; }
 .settings-col h2 { font: 400 var(--step-3)/1.2 var(--serif); letter-spacing: -.015em; margin: 0 0 20px; }
 .settings-section { margin: 0 0 6px; font-size: var(--step-1); font-weight: 600; color: var(--ink); }
 .settings-intro { margin: 0 0 18px; font-size: 14px; color: var(--muted); line-height: 1.55; }
