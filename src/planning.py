@@ -18,7 +18,7 @@ import secrets
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
-from . import ledger, memory
+from . import ledger, memory, places
 
 MAX_PLANS = 30
 CHART_CATEGORIES = 8   # bars in a category chart; the rest go in "Other"
@@ -489,6 +489,33 @@ def everyday_spending(user: dict, days: int = 30) -> dict | None:
             "labels": [name for name, _ in top], "unit": "USD",
             "series": [{"name": "Spending", "values": [round(v, 2) for _, v in top]}],
             "logos": [logos.get(name, "") for name, _ in top]}
+
+
+def spending_by_city(user: dict) -> dict | None:
+    """The map: what was spent in each city over all the history on file. Only
+    purchases the bank gives a city for can be on it, so what is left out is
+    counted too. None when no purchase has a city that can be placed."""
+    cities, elsewhere = defaultdict(list), []
+    rows = [t for t in user["transactions"].values() if ledger.spent(t)]
+    for t in rows:
+        place = t.get("place") or {}
+        spot = places.find(place.get("city", ""), place.get("region", ""))
+        if spot:
+            cities[spot].append(t)   # by spot, so two spellings of one city are one bubble
+        else:
+            elsewhere.append(t)
+    if not cities:
+        return None
+    found = []
+    for (lat, lon), bought in cities.items():
+        merchants = defaultdict(float)
+        for t in bought:
+            merchants[t["merchant"]] += t["amount"]
+        found.append({"city": ledger._city(bought[0]), "lat": lat, "lon": lon, "spent": _money(bought),
+                      "purchases": len(bought), "top": sorted(merchants, key=lambda m: -merchants[m])[:3]})
+    return {"cities": sorted(found, key=lambda c: -c["spent"]), "from": min(t["date"] for t in rows),
+            "to": max(t["date"] for t in rows),
+            "not_shown": {"purchases": len(elsewhere), "spent": _money(elsewhere)}}
 
 
 def chart(user: dict, kind: str, start_date: str = "", end_date: str = "", category: str = "",

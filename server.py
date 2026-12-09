@@ -500,6 +500,7 @@ def plan_panel(user: dict) -> dict:
         "flags": [{k: f[k] for k in ("flag", "severity", "yearly_cost", "monthly_cost")}
                   for f in planning.spending_habits(user)["flags"][:6]],
         "spent": planning.everyday_spending(user),
+        "cities": planning.spending_by_city(user),
         "categories": planning.chart(user, "spending_by_category",
                                      (planning._today() - timedelta(days=29)).isoformat()).get("chart"),
         "cash_flow": planning.chart(user, "cash_flow", planning._add_months(

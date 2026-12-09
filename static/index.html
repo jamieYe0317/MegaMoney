@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MegaMoney</title>
+<link rel="stylesheet" href="/static/vendor/leaflet.css">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/report.css">
 
@@ -150,6 +151,12 @@
         </div>
         <div class="card"><h3>Last 30 days by category</h3><div id="categories"></div></div>
         <div class="card"><h3>Money in and out</h3><div id="cash-flow"></div></div>
+        <div class="card" id="map-card" hidden>
+          <h3>Where you spend <span id="map-dates"></span></h3>
+          <div id="map"></div>
+          <ul class="rows" id="map-cities"></ul>
+          <p class="sub" id="map-note"></p>
+        </div>
         <div class="card">
           <h3>Recurring charges <span id="recurring-total"></span></h3>
           <ul class="rows" id="recurring"></ul>
@@ -214,6 +221,8 @@
 <script src="/static/sketch.js"></script>
 <script src="/static/bubbles.js"></script>
 <script src="/static/cash.js"></script>
+<script src="/static/vendor/leaflet.js"></script>
+<script src="/static/map.js"></script>
 <script src="/static/report.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -1162,6 +1171,8 @@ function showDashboard(d) {
   $('categories').replaceChildren(d.categories ? drawChart(d.categories, true) : el('span', 'none', 'No spending in the last 30 days.'));
   drawSpent(d.spent);
   $('cash-flow').replaceChildren(d.cash_flow ? drawChart(d.cash_flow, true) : el('span', 'none', 'Nothing on file yet.'));
+
+  window.drawMap?.(d.cities);
 
   const l = d.leads, leadQuestion = 'Is there any money I could get back?';
   $('leads').innerHTML = '';

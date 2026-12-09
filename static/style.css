@@ -432,6 +432,20 @@ main.fresh .composer-wrap { flex: 1; }
 .numbers :is(th, td):last-child { padding-right: 4px; }
 .numbers tbody tr:last-child > * { border-bottom: 0; }
 .numbers thead th { color: var(--muted); font-size: var(--step--2); }
+/* ---- The map of purchases (static/map.js) ---------------------------------- */
+#map { height: 260px; margin: 6px 0 4px; border-radius: var(--r-lg); background: var(--paper-3);
+       isolation: isolate; font: inherit; }   /* Leaflet's own layers stay under the page's */
+#map .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.08); }   /* a quiet base: the bubbles are the colour */
+#map .city { fill: var(--series-1); fill-opacity: .5; stroke: var(--series-1); stroke-width: 1.5;
+             transition: fill-opacity var(--dur-1) var(--ease); }
+#map .city:is(:hover, :focus-visible) { fill-opacity: .8; }
+#map .city:focus { outline: none; }
+#map .city:focus-visible { stroke: var(--ink); stroke-width: 3; }
+#map .leaflet-bar { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; box-shadow: var(--shadow-1); }
+#map .leaflet-bar a { color: var(--ink-2); background: var(--paper); border-color: var(--line); }
+#map .leaflet-control-attribution { font-size: 10px; color: var(--muted); background: rgba(255, 255, 255, .8);
+                                    border-radius: var(--r-xs) 0 0 0; }
+#map .leaflet-control-attribution a { color: inherit; }
 /* Chart | Table, under the chart's right corner. */
 .view-switch { display: flex; width: fit-content; margin: 8px 0 0 auto; padding: 2px; gap: 2px;
                background: var(--soft); border-radius: var(--r-pill); }
