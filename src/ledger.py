@@ -4,6 +4,7 @@ agent states is computed here, in code.
 Stored amounts keep Plaid's sign: positive is money out, negative is money in.
 """
 
+import calendar
 import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
@@ -428,6 +429,19 @@ def recurring_ids(user: dict) -> set[str]:
     return {t["id"] for _, _, rows in _recurring_series(user) for t in rows}
 
 
+def add_months(d: date, n: int) -> date:
+    """The same day `n` months on, or the month's last day when it is shorter."""
+    month = d.month - 1 + n
+    year, month = d.year + month // 12, month % 12 + 1
+    return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
+
+
+def next_charge(last: date, cadence: str) -> date:
+    """A monthly bill comes on the same day of the month, not 30 days later."""
+    months = {"monthly": 1, "yearly": 12}.get(cadence)
+    return add_months(last, months) if months else last + timedelta(days=CADENCES[cadence][0])
+
+
 def recurring_charges(user: dict, today: date | None = None) -> dict:
     """Charges that repeat at a steady amount and interval."""
     today = today or date.today()
@@ -444,7 +458,7 @@ def recurring_charges(user: dict, today: date | None = None) -> dict:
         found.append({"merchant": merchant, "cadence": cadence, "amount": round(last, 2),
                       "monthly_cost": round(last * 30.4 / nominal, 2), "charges_seen": len(rows),
                       "first_charge": rows[0]["date"], "last_charge": rows[-1]["date"],
-                      "next_expected": (days[-1] + timedelta(days=nominal)).isoformat(),
+                      "next_expected": next_charge(days[-1], cadence).isoformat(),
                       "still_active": (today - days[-1]).days <= 1.5 * nominal,
                       "price_change": round(last - before["amount"], 2) if before else 0,
                       "price_since": at_price[0]["date"], "category": _kind(rows[-1]),

@@ -35,10 +35,7 @@ def _plans(user: dict) -> dict:
     return plans
 
 
-def _add_months(d: date, n: int) -> date:
-    month = d.month - 1 + n
-    year, month = d.year + month // 12, month % 12 + 1
-    return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
+_add_months = ledger.add_months
 
 
 def _month_bounds(month: str) -> tuple[str, str]:
@@ -224,6 +221,26 @@ def _next_dates(last: date, cadence: str, after: date, until: date) -> list[date
     return found
 
 
+def bill_calendar(user: dict, months: int = 3) -> dict | None:
+    """The calendar: bills and paydays expected from tomorrow to the end of the
+    month after next, and the first day a bank account would not cover its bills.
+    None when nothing repeats yet."""
+    today = _today()
+    last = _month_bounds(_add_months(today.replace(day=1), months - 1).isoformat()[:7])[1]
+    found = upcoming_bills(user, (date.fromisoformat(last) - today).days)
+    paydays = [{k: i[k] for k in ("date", "source", "amount")}
+               for i in found["money_expected_in"] if i["amount"] >= PAYDAY]
+    if not found["bills"] and not paydays:
+        return None
+    return {"from": found["from"], "to": found["to"], "paydays": paydays,
+            "bills": [{k: b[k] for k in ("date", "merchant", "amount", "cadence")} for b in found["bills"]],
+            "short": [{"date": c["first_short_on"], "warning": c["warning"]}
+                      for c in found["cash_check"] if c.get("warning")]}
+
+
+PAYDAY = 20   # money in below this is interest, not a payday
+
+
 def _income_streams(user: dict) -> list[dict]:
     """Money in that repeats at a steady interval (paychecks), with its cadence."""
     names, by_source = ledger._account_names(user), defaultdict(list)
@@ -247,7 +264,7 @@ def upcoming_bills(user: dict, days: int = 14) -> dict:
     """Recurring charges expected in the next `days` days, the paychecks expected,
     and for each bank account whether its available cash covers the bills taken
     from it before money comes in."""
-    days = max(1, min(int(days or 14), 90))
+    days = max(1, min(int(days or 14), 92))   # three whole months
     today = _today()
     until = today + timedelta(days=days)
     bills = []
@@ -291,6 +308,7 @@ def upcoming_bills(user: dict, days: int = 14) -> dict:
                 "short_by": round(-lowest, 2) if lowest < 0 else 0,
                 "next_money_in": next_pay}
         if first_short:
+            line["first_short_on"] = first_short["date"]
             line["warning"] = (f"{first_short['bill']} (${first_short['amount']:,.2f}) on {first_short['date']} "
                                f"would take {name.split(' ••')[0]} below zero: it has ${cash:,.2f} available "
                                f"and ${_money(own):,.2f} in bills coming"

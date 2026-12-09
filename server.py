@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import agent, demo, guardrails, ledger, memory, planning, plaid, report, store
+from src import agent, demo, guardrails, ics, ledger, memory, planning, plaid, report, store
 
 app = FastAPI(title="MegaMoney")
 # One chat turn at a time per user, so two quick sends cannot interleave.
@@ -486,6 +486,7 @@ def plan_panel(user: dict) -> dict:
     week = planning.digest(user, 7)
     plans = user.get("plans") or {}
     return {
+        "calendar": planning.bill_calendar(user),
         "budgets": [dict(line, id=b["id"]) for b, line in
                     zip(plans.get("budgets", []), planning.budget_status(user).get("budgets", []))],
         "goals": [dict(line, id=g["id"]) for g, line in
@@ -505,6 +506,17 @@ def plan_panel(user: dict) -> dict:
         "cash_flow": planning.chart(user, "cash_flow", planning._add_months(
             planning._today(), -5).isoformat()[:7] + "-01").get("chart"),
     }
+
+
+@app.get("/api/bills.ics")
+def bills_file(username: str = Depends(current_user)) -> Response:
+    """The bills on the calendar as a file other calendars open."""
+    found = planning.bill_calendar(memory.view(store.read()["users"][username]))
+    if not found or not found["bills"]:
+        raise HTTPException(409, "No upcoming bills to export yet.")
+    return Response(ics.bills(found["bills"]), media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="megamoney-bills.ics"',
+                             "Cache-Control": "no-store"})
 
 
 # ---- The opening report ------------------------------------------------------

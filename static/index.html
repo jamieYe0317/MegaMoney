@@ -143,6 +143,20 @@
           <ul class="rows" id="budgets"></ul>
         </div>
         <div class="card"><h3>Goals</h3><ul class="rows" id="goals"></ul></div>
+        <div class="card" id="bills-card" hidden>
+          <h3>Upcoming bills <span id="bills-total"></span></h3>
+          <div class="month-nav">
+            <button id="bills-prev" aria-label="Month before">‹</button>
+            <b id="bills-month" aria-live="polite"></b>
+            <button id="bills-next" aria-label="Month after">›</button>
+          </div>
+          <div class="month" id="bills-grid"></div>
+          <p class="warn" id="bills-short" hidden></p>
+          <ul class="rows" id="bills-list"></ul>
+          <button class="more" id="bills-more" hidden></button>
+          <p class="sub">Expected from past charges, so dates and amounts can change.
+            <a id="bills-export" href="/api/bills.ics" download="megamoney-bills.ics">Add them to your calendar (.ics)</a></p>
+        </div>
         <div class="card">
           <h3>Spending by month</h3>
           <div class="bars" id="months"></div>
@@ -215,6 +229,7 @@
 <script src="/static/bubbles.js"></script>
 <script src="/static/cash.js"></script>
 <script src="/static/report.js"></script>
+<script src="/static/bills.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
@@ -1144,6 +1159,8 @@ function showDashboard(d) {
   $('week-leads').replaceChildren(...leads.filter(([n]) => n).map(([n, word, plural]) =>
     askable(row(`${n} ${word}${n === 1 ? '' : plural}`, '', ''), weekQuestion)));
   if (!$('week-leads').children.length) $('week-leads').appendChild(el('li', 'none', 'Nothing unusual.'));
+
+  window.drawBills?.(d.calendar);
 
   // Budgets and goals
   const removePlan = (kind, id) => async () => showDashboard(await api('/api/plans/delete', {kind, id}));
