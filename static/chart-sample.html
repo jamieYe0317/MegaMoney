@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MegaMoney · chart samples</title>
+<style>
+  body { margin: 0; padding: 28px; background: #f6f3ea; font: 15px/1.5 system-ui, sans-serif; color: #2b2a26; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p { margin: 0 0 20px; color: #6a675d; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 22px; max-width: 1280px; }
+  .viz { max-width: 640px; }
+</style>
+<h1>Hand-drawn charts under an answer</h1>
+<p>Sample data. Drawn by static/sketch.js with rough.js; reload to watch them draw in.</p>
+<main id="samples"></main>
+<script src="vendor/rough.js"></script>
+<script src="sketch.js"></script>
+<script src="bubbles.js"></script>
+<script>
+const LOGO = 'https://plaid-merchant-logos.plaid.com/';
+const samples = [
+  // Merchants as bubbles: the bank's logo where it gives one, the name where it does not.
+  {type: 'bubble', title: 'Where the money went · by merchant',
+   labels: ['Uber Eats', 'Amazon', 'Trader Joe\'s', 'Uber', 'Starbucks', 'Apple', 'Netflix', 'Spotify', 'Corner Deli'],
+   series: [{name: 'Spent', values: [935.4, 612.18, 488.02, 351.6, 184.25, 129.99, 26.99, 12.99, 64.5]}],
+   logos: ['https://plaid-counterparty-logos.plaid.com/uber_eats_2.png', LOGO + 'amazon_44.png', '',
+           LOGO + 'uber_1060.png', LOGO + 'starbucks_956.png', LOGO + 'apple_63.png',
+           LOGO + 'netflix_675.png', LOGO + 'spotify_947.png', '']},
+  {type: 'hbar', title: 'What repeats, per month',
+   labels: ['Claude', 'Netflix', 'Spotify', 'HBO Max', 'iCloud', 'Amazon Prime'],
+   series: [{name: 'A month', values: [217.75, 26.99, 12.99, 10.99, 9.99, 7.49]}]},
+  {type: 'donut', title: 'Where the money went · November',
+   labels: ['FOOD_AND_DRINK', 'RENT_AND_UTILITIES', 'TRANSPORTATION', 'ENTERTAINMENT', 'GENERAL_MERCHANDISE', 'Other'],
+   series: [{name: 'Spent', values: [1240.5, 1850, 310.2, 96.4, 268.1, 134.65]}]},
+  {type: 'bar', title: 'Food delivery by month',
+   labels: ['2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'],
+   series: [{name: 'Spent', values: [612, 540, 498, 301, 455, 702, 648, 590, 731, 804, 935, 688]}]},
+  {type: 'bar', title: 'Money in and out by month',
+   labels: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'],
+   series: [{name: 'Income', values: [5400, 5400, 5600, 5600, 5600, 5600]},
+            {name: 'Spending', values: [4700, 4400, 5900, 4200, 4800, 5300]}]},
+  {type: 'line', title: 'Coffee, rides and delivery by month',
+   labels: ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'],
+   series: [{name: 'Delivery', values: [540, 498, 301, 455, 702, 648, 590, 731, 804, 935, 688]},
+            {name: 'Rides', values: [515, 36, 122, 0, 210, 389, 180, 240, 310, 420, 351]},
+            {name: 'Coffee', values: [82, 95, 60, 110, 104, 88, 71, 93, 120, 184, 104]}]},
+];
+for (const spec of samples) {
+  const box = document.getElementById('samples').appendChild(document.createElement('div'));
+  box.className = 'viz sketch';
+  box.appendChild(spec.type === 'bubble' ? bubbleChart(spec) : sketchChart(spec));
+}
+</script>
+</html>

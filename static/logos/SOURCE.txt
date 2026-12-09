@@ -1,0 +1,104 @@
+Merchant logos drawn sharp at any size, used before the bank's own 100-pixel image
+(src/ledger.py, logos).
+
+One file a merchant, named after it in lower-case letters and digits only:
+"Uber Eats" -> ubereats.svg. To add a logo, put a square SVG here under that name.
+Most files are the brand's colour with its mark on top in one colour.
+
+Sources
+- Simple Icons 16.40.0 (https://simpleicons.org, package
+  https://registry.npmjs.org/simple-icons/-/simple-icons-16.40.0.tgz), licence CC0 1.0:
+  every file not listed below.
+- Wikimedia Commons (https://commons.wikimedia.org/wiki/<file name>), marked public domain there.
+  The first two are redrawn white on the brand's colour; the rest keep their colours on white.
+  hulu.svg               File:Hulu logo (2018).svg
+  amazonprime.svg        File:Amazon Prime logo (2024).svg
+  affirm.svg             File:Affirm Logo.svg
+  amazon.svg             File:Amazon logo.svg
+  amctheatres.svg        File:AMC Theatres logo (2).svg
+  amtrak.svg             File:Amtrak logo 2.svg
+  bestbuy.svg            File:Best Buy logo 2018.svg
+  spectrum.svg           File:Charter Spectrum logo.svg
+  chegg.svg              File:Chegg logo.svg
+  citibike.svg           File:Citi Bike logo.svg
+  culvers.svg            File:Culver's Logo.svg
+  duanereade.svg         File:Duane Reade Logo.svg
+  dunkin.svg             File:Dunkin' logo.svg
+  fiveguys.svg           File:Five Guys logo.svg
+  grubhub.svg            File:GrubHub Logo 2016.svg
+  hmart.svg              File:H Mart logo.svg
+  jewelosco.svg          File:Jewel-Osco logo.svg
+  mintmobile.svg         File:Mint Mobile Logo.svg
+  muji.svg               File:MUJI logo.svg
+  openai.svg             File:OpenAI logo 2025 (wordmark).svg
+  publix.svg             File:Publix Logo.svg
+  sephora.svg            File:Sephora logo.svg
+  shakeshack.svg         File:Shake Shack logo.svg
+  sweetgreen.svg         File:Sweetgreen logo.svg
+  urbanoutfitters.svg    File:Urban Outfitters logo.svg
+  aritzia.svg            File:Aritzia-logo-2017-.svg  (CC0)
+  asos.svg               File:Asos.svg
+  dyson.svg              File:Dyson logo.svg
+  shein.svg              File:Shein Logo 2017.svg
+- English Wikipedia, NON-FREE files (copyrighted logos, hosted there as fair use), kept in
+  their own colours. Not freely licensed: take them out before publishing this repository.
+  chipotle.svg       https://en.wikipedia.org/wiki/File:Chipotle_Mexican_Grill_logo.svg
+  planetfitness.svg  https://en.wikipedia.org/wiki/File:Planet_Fitness_Logo_2026.png
+                     (the gear mark cut from the wordmark; the picture is carried inside the file)
+- Pictures carried inside the file: a 480-pixel rendering of the logo file on Wikimedia Commons or
+  English Wikipedia, on white. Those marked Fair use are NON-FREE like the two above, and the
+  CC BY-SA one needs its credit kept: take them out or check them before publishing this repository.
+  adobe.svg              Commons  File:Adobe Corporate logo.svg  [Public domain]
+  equinox.svg            Commons  File:Equinox Fitness logo.png  [Public domain] (600 pixels)
+  lululemon.svg          Commons  File:Lululemon Athletica logo.svg  [Public domain] (480 pixels, on its red)
+  bluebottlecoffee.svg   Wikipedia  File:Blue Bottle Coffee logo.svg  [Fair use]
+  chickfila.svg          Commons  File:Chick-fil-A Logo.svg  [Public domain]
+  conedison.svg          Commons  File:ConEd logo.svg  [Public domain]
+  cvs.svg                Commons  File:CVS Pharmacy Alt Logo.svg  [Public domain]
+  disney.svg             Commons  File:Disney+ 2024.svg  [Public domain]
+  draftkings.svg         Wikipedia  File:DraftKings logo.svg  [Fair use]
+  gongcha.svg            Wikipedia  File:Gong Cha logo.svg  [Fair use]
+  heytea.svg             Commons  File:HEYTEA logo.png  [Public domain]
+  ippudo.svg             Commons  File:Ippudo Logo.png  [Public domain]
+  loumalnatis.svg        Commons  File:Lou Malnati's Pizzeria logo.png  [Public domain]
+  mortonwilliams.svg     Wikipedia  File:Morton Williams logo.svg  [Fair use]
+  pandaexpress.svg       Wikipedia  File:Panda Express logo.svg  [Fair use]
+  raisingcanes.svg       Commons  File:Raising Cane's Chicken Fingers logo.svg  [Public domain]
+  todaytix.svg           Commons  File:TodayTix Logo.png  [CC BY-SA 4.0]
+  tomsrestaurant.svg     Wikipedia  File:Tom's Restaurant logo.png  [Fair use]
+  traderjoes.svg         Commons  File:Trader Joes Logo.svg  [Public domain]
+  wholefoodsmarket.svg   Commons  File:Whole Foods Market logo.svg  [Public domain]
+  xianfamousfoods.svg    Commons  File:Xi'an Famous Foods logo.png  [Public domain]
+- Pictures carried inside the file, taken from the business's own website (its header logo or
+  site icon, at most 480 pixels). Copyrighted, NOT freely licensed, no permission asked: take
+  them out before publishing this repository.
+  amityhall.svg                amityhallnyc.com
+  artsandcraftsbeerparlor.svg  artsandcraftsbarnyc.com
+  astorplacehairstylists.svg   astorplacehairnyc.com
+  citymd.svg                   citymd.com
+  cscserviceworks.svg          cscsw.com
+  dig.svg                      diginn.com
+  joecoffee.svg                joecoffeecompany.com
+  joesstonecrab.svg            joesstonecrab.com
+  junzikitchen.svg             junzi.kitchen
+  koronetpizza.svg             koronetpizzany.com
+  lasandwicherie.svg           lasandwicherie.com
+  mgetee.svg                   mogeteeusa.com (Möge Tee: the file name keeps only a-z and 0-9)
+  panthercoffee.svg            panthercoffee.com
+  pisticci.svg                 pisticcinyc.com
+  portillos.svg                portillos.com
+  stansdonuts.svg              stansdonuts.com
+  thedeadpoet.svg              thedeadpoet.com
+  thehalalguys.svg             thehalalguys.com
+  theheightsbargrill.svg       theheightsnyc.com
+  vanessasdumplinghouse.svg    vanessas.com
+  versaillesrestaurant.svg     versaillesrestaurant.com
+  westsidemarket.svg           wmarketnyc.com
+  wetwillies.svg               wetwillies.com
+  melsburgerbar.svg            the wreath cut from a picture posted by the restaurant's own
+                               account on x.com (found by image search); same caution
+- columbiauniversitybookstore.svg, columbiadining.svg: Commons  File:Columbia University Shield.svg
+  [Public domain], a 480-pixel rendering carried inside the file.
+- etsy.svg: Simple Icons, as above.
+
+The marks are trademarks of their owners, shown only to name the merchant.

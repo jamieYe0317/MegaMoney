@@ -1,0 +1,10 @@
+hundred.jpg: the front of a United States hundred-dollar bill (series 2009),
+shrunk to 400 px wide.
+
+Source:  https://commons.wikimedia.org/wiki/File:Obverse_of_the_series_2009_$100_Federal_Reserve_Note.jpg
+Licence: public domain (a work of the United States government)
+
+Shown under the conditions for colour illustrations of US currency
+(18 U.S.C. 504, https://www.bep.gov/currency/currency-image-use): one side
+only, and far smaller than a real bill. static/cash.js never draws the
+reverse: the falling sheet shows this same front from both sides.
