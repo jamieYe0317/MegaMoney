@@ -425,7 +425,8 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
         undated = guardrails.unsupported_dates(reply, guardrails.known_dates(*shown, *asked))
         dates_listed = ", ".join(undated)
         unsaved = guardrails.claims_saved(reply) and not stored
-        broken = guardrails.too_short(reply)
+        leaked = guardrails.tool_call_text(reply)   # a lookup written out instead of made
+        broken = guardrails.too_short(reply) or leaked
         if (missing or undated or unsaved or broken) and not revised:
             revised = True
             notes, found = [], []
@@ -439,13 +440,15 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
                 found.append("it says it saved a memory, but nothing was saved")
                 notes.append(guardrails.UNSAVED_NOTE)
             if broken:
-                found.append("the answer was empty or cut off")
-                notes.append(guardrails.BROKEN_NOTE)
+                found.append("it wrote a lookup as text instead of an answer" if leaked
+                             else "the answer was empty or cut off")
+                notes.append(guardrails.TOOL_CALL_NOTE if leaked else guardrails.BROKEN_NOTE)
             check(f"{'; '.join(found).capitalize()}: sent back to the model to fix", ok=False)
             chat.revise(reply or "(no answer)", " ".join(notes + [guardrails.REWRITE_NOTE]))
             continue
         if broken:
-            check("The answer was still empty or cut off: replaced it", ok=False)
+            check("The answer was still " + ("a lookup written as text" if leaked else "empty or cut off")
+                  + ": replaced it", ok=False)
             reply, replaced = "I could not put together an answer to that. Please try asking again.", True
             break
         if missing:

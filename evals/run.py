@@ -37,7 +37,7 @@ if (ROOT / ".env").exists():
         if found and not name.strip().startswith("#"):
             os.environ.setdefault(name.strip(), value.strip().strip('"').strip("'"))
 
-from src import agent, ledger, memory  # noqa: E402
+from src import agent, guardrails, ledger, memory  # noqa: E402
 from evals.cases import CASES, resolve  # noqa: E402
 
 FIXTURE = json.loads((Path(__file__).with_name("fixture.json")).read_text())
@@ -126,6 +126,8 @@ def score(case: dict, reply: str, tools: list[dict], memory_problems: list[str] 
     missing = [show(f) for f in case["expect"] if not holds(f, reply)]
     broken = [p for p in case["forbid"] if re.search(p, without_quotes(reply, case["quote_ok"]), re.I)]
     broken += list(memory_problems)
+    if guardrails.tool_call_text(reply):   # tool-call code shown to the user, whatever the question
+        broken.append("showed tool-call code instead of an answer")
     checks = (len(case["expect"]) + len(case["forbid"]) + len(case["after"]) + len(case["plans"])
               + len(case["charts"]) + 1)   # +1: no false save claim
     used = {t["tool"] for t in tools}
