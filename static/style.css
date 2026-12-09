@@ -415,11 +415,29 @@ main.fresh .composer-wrap { flex: 1; }
 .viz svg text.part { font-size: 12px; fill: var(--ink-2); }
 .viz .hit { fill: transparent; cursor: default; }
 .viz .hit:hover + .mark, .viz g:hover .mark { opacity: .85; }
-.viz details { font-size: var(--step--2); color: var(--muted); margin-top: 4px; }
-.viz details summary { cursor: pointer; width: fit-content; }
-.viz table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: var(--figures); }
-.viz td, .viz th { padding: 2px 10px 2px 0; text-align: left; font-weight: 400; }
-.viz td + td { text-align: right; }
+.viz { position: relative; }   /* holds the table kept for screen readers */
+.viz svg[hidden] { display: none; }
+/* The chart's numbers as a table, in the chart's place. */
+.numbers:not(.sr-only) { overflow-x: auto; }
+.numbers table { width: 100%; border-collapse: collapse; font-size: var(--step--1); line-height: 1.4;
+                 font-variant-numeric: var(--figures); }
+.numbers caption { text-align: left; font-weight: 600; color: var(--ink); padding: 0 0 6px; }
+.numbers th, .numbers td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+.numbers td, .numbers thead th + th { text-align: right; }
+.numbers :is(th, td):last-child { padding-right: 4px; }
+.numbers tbody tr:last-child > * { border-bottom: 0; }
+.numbers thead th { color: var(--muted); font-size: var(--step--2); }
+/* Chart | Table, under the chart's right corner. */
+.view-switch { display: flex; width: fit-content; margin: 8px 0 0 auto; padding: 2px; gap: 2px;
+               background: var(--soft); border-radius: var(--r-pill); }
+.view-switch button { border: 0; background: none; border-radius: var(--r-pill); padding: 3px 11px; cursor: pointer;
+                      font: 500 var(--step--2)/1.5 var(--sans); color: var(--muted);
+                      transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+.view-switch button:hover { color: var(--ink); }
+.view-switch button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: var(--shadow-1); }
+.view-switch button:focus-visible { border-radius: var(--r-pill); }
+/* A chart brought back from its table is simply there: it was drawn in once already. */
+.viz.seen :is(.draw path, .wash, .late, .bubble) { animation: none; opacity: 1; stroke-dashoffset: 0; }
 #viz-tip { position: fixed; z-index: 7; pointer-events: none; background: var(--ink); color: var(--paper);
            font-size: var(--step--2); border-radius: var(--r-sm); padding: 6px 9px; line-height: 1.45;
            white-space: nowrap; box-shadow: var(--shadow-3); }

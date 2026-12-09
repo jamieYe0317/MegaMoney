@@ -595,20 +595,50 @@ function drawChart(spec, compact, hand) {
     }
     box.appendChild((DRAW[spec.type] || columns)(spec, compact));
   }
-  // The same numbers as a table, for screen readers and exact values.
-  const table = el('details');
-  table.appendChild(el('summary', '', 'Show as table'));
-  const t = table.appendChild(el('table'));
-  const head = t.appendChild(el('tr'));
-  head.appendChild(el('th', '', ''));
-  for (const s of spec.series) head.appendChild(el('th', '', s.name));
+  if (spec.type === 'progress') return box;   // its amounts are already text
+  // The same numbers as a table. It is always there for screen readers. In an
+  // answer, a chart that does not write out every amount can be switched to it;
+  // bars in a ranking and the parts of a donut already have theirs beside them.
+  const table = box.appendChild(numbersTable(spec));
+  if (hand && !['hbar', 'donut'].includes(spec.type)) box.appendChild(viewSwitch(box, box.querySelector('svg'), table));
+  return box;
+}
+
+function numbersTable(spec) {
+  const wrap = el('div', 'numbers sr-only'), t = wrap.appendChild(el('table'));
+  t.appendChild(el('caption', '', spec.title));
+  const head = t.appendChild(el('thead')).appendChild(el('tr')), body = t.appendChild(el('tbody'));
+  const first = spec.labels.every(l => /^\d{4}-\d{2}$/.test(l)) ? 'Month' : spec.type === 'bar' ? 'Date' : 'Name';
+  for (const name of [first, ...spec.series.map(s => s.name)]) head.appendChild(el('th', '', name)).scope = 'col';
   spec.labels.forEach((label, i) => {
-    const tr = t.appendChild(el('tr'));
-    tr.appendChild(el('td', '', fullLabel(label)));
+    const tr = body.appendChild(el('tr'));
+    tr.appendChild(el('th', '', fullLabel(label))).scope = 'row';
     for (const s of spec.series) tr.appendChild(el('td', '', money(s.values[i])));
   });
-  if (spec.type !== 'progress') box.appendChild(table);
-  return box;
+  return wrap;
+}
+
+// Chart | Table. The table takes the chart's place and is at least as tall, so
+// what is under it stays put unless the table is longer. It is never cut short:
+// a list of amounts that ends early reads as a complete one.
+function viewSwitch(box, chart, table) {
+  const group = el('div', 'view-switch');
+  group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Show as');
+  const show = asTable => {
+    if (asTable && !chart.hasAttribute('hidden')) table.style.minHeight = `${chart.getBoundingClientRect().height}px`;
+    if (!asTable) table.style.minHeight = '';
+    chart.toggleAttribute('hidden', asTable);
+    table.classList.toggle('sr-only', !asTable);
+    box.classList.add('seen');           // the chart does not draw itself in again
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', asTable === !!i));
+  };
+  const buttons = ['Chart', 'Table'].map((name, i) => {
+    const button = group.appendChild(el('button', '', name));
+    button.type = 'button'; button.setAttribute('aria-pressed', !i);
+    button.onclick = () => show(!!i);
+    return button;
+  });
+  return group;
 }
 
 // A budget or goal: name, amounts, a meter, and a line on where it stands.
