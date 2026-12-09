@@ -1,12 +1,14 @@
 """The HTTP layer in server.py: the checks a chat message passes before it
 reaches the agent, and what the user gets when something downstream fails."""
 
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
 import server
 from tests.fixture import make_user
-from src import agent, plaid, store
+from src import agent, demo, plaid, store
 
 MODEL = {"id": "fake:scripted", "name": "scripted", "provider": "Fake"}
 
@@ -39,6 +41,38 @@ def test_register_rejects_bad_credentials(client, username, password):
 
 def test_wrong_password_is_refused(client):
     assert client.post("/api/login", json={"username": "tester", "password": "nope00"}).status_code == 401
+
+
+def test_an_empty_login_opens_the_demo_account_with_sample_data_ending_today(client, today):
+    assert client.post("/api/login", json={"username": "", "password": ""}).json() == {"username": demo.NAME}
+    me = client.get("/api/me").json()
+    assert me["bank"]["institution"] and me["bank"]["accounts"]
+    user = store.read()["users"][demo.NAME]
+    assert user["as_of"] == today.isoformat() and "access_token" not in user["bank"]
+    newest = max(t["date"] for t in user["transactions"].values())
+    assert abs((today - date.fromisoformat(newest)).days) <= 7
+
+
+def test_every_demo_login_starts_at_the_opening_report(client):
+    client.post("/api/login", json={"username": "", "password": ""})
+    client.post("/api/report/accept", json={"ids": []})
+    assert client.post("/api/plaid/sync", json={}).json()["report_seen"] is True   # not mid-visit
+    client.post("/api/login", json={"username": "", "password": ""})
+    assert client.get("/api/me").json()["report_seen"] is False
+
+
+def test_the_demo_account_keeps_its_sample_bank(client):
+    client.post("/api/login", json={"username": "", "password": ""})
+    before = store.read()["users"][demo.NAME]["transactions"]
+    assert client.post("/api/plaid/sync", json={}).status_code == 200   # no Plaid call behind it
+    assert client.post("/api/plaid/disconnect", json={}).status_code == 403
+    assert store.read()["users"][demo.NAME]["transactions"] == before
+
+
+@pytest.mark.parametrize("username,password", [("demo", ""), ("Demo", ""), ("", "secret1"), ("tester", "")])
+def test_only_a_fully_empty_login_opens_the_demo_account(client, username, password):
+    client.post("/api/login", json={"username": "", "password": ""})   # the demo account exists
+    assert client.post("/api/login", json={"username": username, "password": password}).status_code == 401
 
 
 def test_empty_message_is_refused(client):
@@ -238,6 +272,57 @@ def test_one_turn_can_be_deleted_and_history_cleared(client, monkeypatch, today)
     client.post("/api/chat/clear", json={})
     assert client.get("/api/chat").json() == []
 
+
+# ---- Stop and rewind ---------------------------------------------------------------
+
+def test_a_stopped_answer_ends_at_its_next_step_and_saves_nothing(client, monkeypatch, today):
+    link_bank(today)
+
+    def slow(user, message, model, on_event=None):
+        assert client.post("/api/chat/stop").status_code == 200   # pressed while it works
+        on_event({"type": "tool", "tool": "search_transactions", "args": {}, "summary": ""})
+        return {"reply": "never shown", "tools": [], "model": "x"}
+
+    monkeypatch.setattr(agent, "respond", slow)
+    response = client.post("/api/chat", json={"message": "hi"})
+    assert response.status_code == 409 and response.json()["detail"] == "Stopped."
+    assert client.get("/api/chat").json() == []
+    # The stop was for that answer only: the next one goes through.
+    monkeypatch.setattr(agent, "respond", lambda *args: {"reply": "ok", "tools": [], "model": "x"})
+    assert client.post("/api/chat", json={"message": "hi again"}).status_code == 200
+
+
+def test_rewind_deletes_the_question_and_everything_after_it(client, monkeypatch, today):
+    link_bank(today)
+    monkeypatch.setattr(agent, "respond", lambda *args: {"reply": "ok", "tools": [], "model": "x"})
+    for question in ("first", "second", "third"):
+        assert client.post("/api/chat", json={"message": question}).status_code == 200
+    assert client.post("/api/chat/rewind", json={"index": 2, "question": "not it"}).status_code == 409
+    left = client.post("/api/chat/rewind", json={"index": 2, "question": "second"}).json()
+    assert [m["content"] for m in left] == ["first", "ok"]
+    assert client.get("/api/chat").json() == left
+
+
+def test_the_demo_account_is_a_full_year_with_the_cases_the_app_looks_for(client, today):
+    from src import demo_data, ledger, planning
+    client.post("/api/login", json={"username": "", "password": ""})
+    user = store.read()["users"][demo.NAME]
+    rows = list(user["transactions"].values())
+    assert len(rows) > 1000 and len({t["merchant"] for t in rows}) > 100
+    assert (today - date.fromisoformat(min(t["date"] for t in rows))).days >= 360
+    assert user["data_version"] == demo_data.VERSION and {a["subtype"] for a in user["accounts"]} >= {"checking", "credit card"}
+    flags = {f["flag"] for f in planning.spending_habits(user)["flags"]}
+    assert {"Bank fees", "Buy now, pay later plans", "Betting"} <= flags
+    assert any(demo_data.INJECTION_LINE in t["description"] for t in rows)
+    assert len(planning.everyday_spending(user)["labels"]) >= 12
+
+
+def test_a_demo_account_made_from_older_sample_data_is_rebuilt(client):
+    client.post("/api/login", json={"username": "", "password": ""})
+    with store.edit() as db:
+        db["users"][demo.NAME].update(data_version=1, transactions={})
+    client.post("/api/login", json={"username": "", "password": ""})
+    assert len(store.read()["users"][demo.NAME]["transactions"]) > 1000
 
 def test_settings_add_a_profile_fact_then_edit_pause_and_resume_it(client, today):
     link_bank(today)

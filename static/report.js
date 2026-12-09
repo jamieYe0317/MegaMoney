@@ -42,15 +42,7 @@ const Report = (() => {
   function chartNode(spec) {
     const box = el('div', `step-chart chart-${spec.type}`);
     const viz = box.appendChild(drawChart(spec));
-    // The card is already titled, and a drawer to open is one thing too many:
-    // the exact values stay for screen readers, without the disclosure.
-    viz.querySelector('.title')?.remove();
-    const drawer = viz.querySelector('details');
-    if (drawer) {
-      const quiet = el('div', 'sr-only');
-      quiet.appendChild(drawer.querySelector('table'));
-      drawer.replaceWith(quiet);
-    }
+    viz.querySelector('.title')?.remove();   // the card is already titled
     // Each bar starts growing a little after the one before it.
     box.querySelectorAll('.mark').forEach((mark, i) => {
       mark.style.animationDelay = `${220 + i * 40}ms`;

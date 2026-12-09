@@ -154,6 +154,8 @@ def test_made_up_date_goes_back_once_and_is_fixed(user, fake):
     result, chat = fake(user, ["Your Netflix charge landed on 1999-01-02.",
                                "I cannot say which day it landed on."])
     assert len(chat.notes) == 1 and "1999-01-02" in chat.notes[0]
+    # The note asks for the answer again, not for a reply to the note.
+    assert chat.notes[0].endswith(guardrails.REWRITE_NOTE) and "do not apologise" in chat.notes[0]
     assert result["reply"] == "I cannot say which day it landed on."
 
 
@@ -227,3 +229,47 @@ def test_relevant_memory_is_retrieved_and_reported(user, monkeypatch):
     assert result["memories"] == ["My eating out budget is $300 a month."]
     assert events[0] == {"type": "memory", "items": result["memories"]}
     assert "My eating out budget is $300" in Scripted.last.system
+
+
+def test_a_chart_the_model_drew_goes_at_its_mark(user, fake):
+    result, _ = fake(user, [[("chart", {"kind": "spending_by_month"})],
+                            "Here is your spending by month.\n\n[chart]\n\nIt is steady."])
+    assert result["reply"] == "Here is your spending by month.\n\nIt is steady."
+    assert result["charts"][0]["after"] == len("Here is your spending by month.")
+
+
+def test_earlier_answers_go_back_to_the_model_with_their_marks():
+    chat = [{"role": "user", "content": "q"},
+            {"role": "assistant", "content": "One.\n\nTwo.", "charts": [{"after": 4, "source": "cash_flow"}]}]
+    assert agent._model_history(chat)[1]["content"] == "One.\n\n[chart: cash_flow]\n\nTwo."
+
+
+def test_a_date_the_agent_searched_for_may_be_quoted(user, fake):
+    from datetime import date, timedelta
+    start = (date.today() - timedelta(days=29)).isoformat()
+    result, chat = fake(user, [[("search_transactions", {"terms": ["netflix"], "start_date": start})],
+                               f"Since {start} you paid Netflix once."], "netflix in the last 30 days?")
+    assert not getattr(chat, "notes", []) and start in result["reply"]
+
+
+DSML = ('<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="search_transactions">\n'
+        '<｜｜DSML｜｜ parameter name="terms" string="false">["Overdraft Fee"]</｜｜DSML｜｜ parameter>\n'
+        '</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>')
+
+
+def test_a_lookup_written_as_text_past_the_limit_is_sent_back_and_fixed(user, fake):
+    """DeepSeek, its tools taken away after MAX_TOOL_CALLS, writes its next call as
+    markup. The user must never see it: the model gets one more try, tools still off."""
+    script = [[("recurring_charges", {"x": i})] for i in range(agent.MAX_TOOL_CALLS)]
+    result, chat = fake(user, script + [DSML, "I could not check every fee: the lookups failed."])
+    assert len(result["tools"]) == agent.MAX_TOOL_CALLS
+    assert "DSML" not in result["reply"] and result["reply"].startswith("I could not check every fee")
+    assert len(chat.notes) == 1 and "lookup written out as text" in chat.notes[0]
+    assert chat.allowed[-2:] == [False, False]
+    assert any("lookup as text" in c["summary"] for c in result["checks"])
+
+
+def test_a_lookup_written_as_text_twice_is_replaced(user, fake):
+    result, _ = fake(user, [DSML, '<tool_call>{"name": "net_worth", "arguments": {}}</tool_call>'])
+    assert result["reply"].startswith("I could not put together an answer")
+    assert any("still a lookup written as text" in c["summary"] for c in result["checks"])

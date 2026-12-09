@@ -466,6 +466,31 @@ def digest(user: dict, days: int = 7) -> dict:
 CHART_KINDS = ("spending_by_month", "spending_by_category", "cash_flow", "budgets", "net_worth")
 
 
+BUBBLES = 40   # the most merchants sent for the start page's picture; the page draws as many as fit
+
+
+def everyday_spending(user: dict, days: int = 30) -> dict | None:
+    """The start page's picture: what the last days went on, by merchant. Rent
+    and charges that repeat on their own (subscriptions, insurance, a landlord
+    paid the same sum every month) are left out: they would fill the picture,
+    and they are not what the user chose to spend this month."""
+    end = _today()
+    start = (end - timedelta(days=days - 1)).isoformat()
+    automatic = ledger.recurring_ids(user)
+    merchants = defaultdict(float)
+    for t in _spent_rows(user, start, end.isoformat()):
+        if t["id"] not in automatic and t["subcategory"] != "RENT_AND_UTILITIES_RENT":
+            merchants[t["merchant"]] += t["amount"]
+    top = sorted(merchants.items(), key=lambda kv: -kv[1])[:BUBBLES]
+    if not top:
+        return None
+    logos = ledger.logos(user)
+    return {"type": "bubble", "title": f"Everyday spending by merchant · {start} to {end.isoformat()}",
+            "labels": [name for name, _ in top], "unit": "USD",
+            "series": [{"name": "Spending", "values": [round(v, 2) for _, v in top]}],
+            "logos": [logos.get(name, "") for name, _ in top]}
+
+
 def chart(user: dict, kind: str, start_date: str = "", end_date: str = "", category: str = "",
           terms=None) -> dict:
     """The data for a chart, computed here. The page draws it under the answer."""

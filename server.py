@@ -30,11 +30,17 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import agent, guardrails, ledger, memory, planning, plaid, report, store
+from src import agent, demo, guardrails, ledger, memory, planning, plaid, report, store
 
 app = FastAPI(title="MegaMoney")
 # One chat turn at a time per user, so two quick sends cannot interleave.
 chat_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+# Set when a user presses Stop: the answer in progress ends at its next step and is not saved.
+chat_stops: defaultdict[str, threading.Event] = defaultdict(threading.Event)
+
+
+class Stopped(Exception):
+    """The user stopped the answer."""
 
 
 class Credentials(BaseModel):
@@ -110,6 +116,8 @@ def register(body: Credentials, response: Response) -> dict:
 @app.post("/api/login")
 def login(body: Credentials, response: Response) -> dict:
     username = body.username.strip().lower()
+    if not username and not body.password:   # an empty login opens the demo account
+        return start_session(response, demo.enter())
     user = store.read()["users"].get(username)
     if not user or not secrets.compare_digest(
             hash_password(body.password, user["salt"]), user["password_hash"]):
@@ -187,6 +195,8 @@ def sync(username: str = Depends(current_user)) -> dict:
     bank = store.read()["users"][username]["bank"]
     if not bank:
         raise HTTPException(409, "Connect a bank first.")
+    if username == demo.NAME:   # sample data: nothing new to fetch
+        return me(username)
     try:
         save_sync(username, plaid.sync(bank["access_token"], bank["cursor"]))
     except plaid.PlaidError as error:
@@ -197,6 +207,8 @@ def sync(username: str = Depends(current_user)) -> dict:
 @app.post("/api/plaid/disconnect")
 def disconnect(username: str = Depends(current_user)) -> dict:
     """Give up bank access and delete everything read from it."""
+    if username == demo.NAME:
+        raise HTTPException(403, "The demo account's sample bank stays connected.")
     bank = store.read()["users"][username]["bank"]
     if bank:
         try:
@@ -236,6 +248,27 @@ def delete_turn(body: Turn, username: str = Depends(current_user)) -> list[dict]
         return chat
 
 
+@app.post("/api/chat/rewind")
+def rewind(body: Turn, username: str = Depends(current_user)) -> list[dict]:
+    """Go back to before a question: it and everything after it are deleted.
+    Returns the chat that is left. Memories, budgets and goals saved since
+    then stay: they are the user's, not the conversation's."""
+    with chat_locks[username], store.edit() as db:
+        chat = db["users"][username]["chat"]
+        i = body.index
+        if not (0 <= i < len(chat) and chat[i]["role"] == "user" and chat[i]["content"] == body.question):
+            raise HTTPException(409, "That message has changed. Reload the page and try again.")
+        del chat[i:]
+        return chat
+
+
+@app.post("/api/chat/stop")
+def stop_chat(username: str = Depends(current_user)) -> dict:
+    """Stop the answer in progress. It ends at its next step and nothing of it is saved."""
+    chat_stops[username].set()
+    return {}
+
+
 def checked_message(body: Message) -> tuple[str, str]:
     """The question and model id, or the HTTP error that says what is wrong."""
     message = body.message.strip()
@@ -254,7 +287,15 @@ def checked_message(body: Message) -> tuple[str, str]:
 
 
 def answer(username: str, message: str, model: str, on_event=None) -> dict:
-    """Run one chat turn and save it. Raises HTTPException for the user to see."""
+    """Run one chat turn and save it. Raises HTTPException for the user to see.
+    A turn the user stops (chat_stops) ends at its next step and is not saved."""
+    stop = chat_stops[username]
+
+    def report(event: dict) -> None:
+        if stop.is_set():
+            raise Stopped()
+        if on_event:
+            on_event(event)
     # Card numbers and SSNs never reach the model or the database.
     message, removed = guardrails.redact(message)
     removal = [{"tool": "check", "args": {}, "ok": False,
@@ -262,6 +303,7 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
     if removal and on_event:
         on_event({"type": "check", **removal[0]})
     with chat_locks[username]:
+        stop.clear()   # a Stop pressed before this turn began was for an earlier one
         user = store.read()["users"][username]
         if not user["bank"]:
             raise HTTPException(409, "Connect a bank first.")
@@ -273,7 +315,11 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
             except plaid.PlaidError:
                 pass   # answer from what is on file; the prompt says it is partial
         try:
-            result = agent.respond(user, message, model, on_event)
+            result = agent.respond(user, message, model, report)
+            if stop.is_set():   # pressed while the last model call was out
+                raise Stopped()
+        except Stopped:
+            raise HTTPException(409, "Stopped.")
         except Exception as error:   # model unreachable, rate limit, missing key
             raise HTTPException(502, f"The model call failed: {error}")
         result["checks"] = removal + result.get("checks", [])
@@ -453,6 +499,7 @@ def plan_panel(user: dict) -> dict:
                  "price_rises": len(week["price_increases"]), "budgets": len(week["budgets_to_watch"])},
         "flags": [{k: f[k] for k in ("flag", "severity", "yearly_cost", "monthly_cost")}
                   for f in planning.spending_habits(user)["flags"][:6]],
+        "spent": planning.everyday_spending(user),
         "categories": planning.chart(user, "spending_by_category",
                                      (planning._today() - timedelta(days=29)).isoformat()).get("chart"),
         "cash_flow": planning.chart(user, "cash_flow", planning._add_months(
@@ -511,10 +558,24 @@ def accept_plans(body: ReportPicks, username: str = Depends(current_user)) -> di
     return {**dashboard(username), "question": report.first_question(picked)}
 
 
+FRESH = {"Cache-Control": "no-cache"}
+
+
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(ROOT / "static" / "index.html")
+    return FileResponse(ROOT / "static" / "index.html", headers=FRESH)
 
 
 # The stylesheet and the report's own script, which the page loads by URL.
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+class FreshFiles(StaticFiles):
+    """Static files the browser checks again on each load (it still gets a quick
+    "not changed" when they are the same), so a new build is never hidden by an
+    old copy the browser kept."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers.update(FRESH)
+        return response
+
+
+app.mount("/static", FreshFiles(directory=ROOT / "static"), name="static")
