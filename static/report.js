@@ -12,6 +12,7 @@ const Report = (() => {
   let plans = [];          // suggestions, in the order currently shown
   const chosen = new Set();
   let replaying = false;
+  let asking = false;      // only the questions, opened from Settings
 
   const KIND = {budget: 'Monthly budget', goal: 'Savings goal', question: 'Ask MegaMoney'};
 
@@ -109,6 +110,30 @@ const Report = (() => {
     return body;
   }
 
+  // A few questions the bank cannot answer. Saved on the way out of the step,
+  // whichever way the reader leaves it.
+  let questions = [], about = null;
+
+  function aboutStep() {
+    const body = el('div', 'step-card');
+    body.appendChild(el('h2', 'step-title', 'A little about you'));
+    body.appendChild(el('p', 'step-detail',
+      "Your bank can't tell us this, and it makes the advice fit you. Answer any, or none. Press an answer again to clear it. You can change them in Settings."));
+    about = AboutForm(questions);
+    body.appendChild(about.node);
+    return body;
+  }
+
+  async function saveAbout() {
+    const answers = about?.changed() || {};
+    if (Object.keys(answers).length) {
+      const d = await api('/api/about', {answers});
+      questions = d.about;
+      showDashboard(d);
+    }
+    about = null;
+  }
+
   // Once the ranking lands the cards move to their new places rather than
   // being redrawn, so the reader can see what changed.
   function reorderPlans() {
@@ -144,7 +169,7 @@ const Report = (() => {
       if (i === at) button.setAttribute('aria-current', 'step');
       button.appendChild(el('span', 'n')).appendChild(el('span', '', String(i + 1)));
       button.appendChild(el('span', '', step.label));
-      button.onclick = () => go(i);
+      button.onclick = () => move(i);
       return li;
     }));
   }
@@ -152,7 +177,7 @@ const Report = (() => {
   function nextLabel() {
     const last = at === steps.length - 1;
     const picked = chosen.size;
-    $('report-next').textContent = !last ? 'Next'
+    $('report-next').textContent = asking ? 'Save' : !last ? 'Next'
       : picked ? `Start with ${picked === 1 ? 'this' : `these ${picked}`}`
       : replaying ? 'Back to chat' : 'Start chatting';
   }
@@ -161,17 +186,26 @@ const Report = (() => {
     at = Math.max(0, Math.min(n, steps.length - 1));
     $('report-stage').replaceChildren(steps[at].draw());
     $('report-stage').scrollTop = 0;
-    $('report-count').textContent = `Step ${at + 1} of ${steps.length}`;
+    $('report-count').textContent = asking ? '' : `Step ${at + 1} of ${steps.length}`;
     $('report-back').disabled = at === 0;
     $('report-live').textContent = `Step ${at + 1} of ${steps.length}. ${steps[at].label}.`;
     nextLabel();
     drawRail();
   }
 
+  // Leaving the questions saves them first; if that fails the reader stays there.
+  async function move(n) {
+    if (!Object.keys(about?.changed() || {}).length) { about = null; return go(n); }
+    await run($('report-next'), async () => { await saveAbout(); go(n); });
+    nextLabel();
+  }
+
   // ---- Opening and closing ----
 
   async function finish() {
     await run($('report-next'), async () => {
+      await saveAbout();
+      if (asking) return close();
       const done = await api('/api/report/accept', {ids: [...chosen]});
       showDashboard(done);
       close();
@@ -189,7 +223,7 @@ const Report = (() => {
   }
 
   function onKey(event) {
-    if ($('report').hidden) return;
+    if ($('report').hidden || event.target.closest('input, select')) return;   // typing an answer
     if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
     else if (event.key === 'Escape') { event.preventDefault(); skip(); }
@@ -197,12 +231,14 @@ const Report = (() => {
 
   function step(by) {
     if (by > 0 && at === steps.length - 1) return finish();
-    go(at + by);
+    if (at + by >= 0) move(at + by);
   }
 
   // Skipping still closes the report for good: it is an opening, not a nag.
   function skip() {
+    if (asking) { about = null; return close(); }   // cancelled: nothing is saved
     run($('report-skip'), async () => {
+      await saveAbout().catch(() => { about = null; });   // a half-given answer must not hold them here
       chosen.clear();
       await api('/api/report/accept', {ids: []});
       close();
@@ -212,6 +248,7 @@ const Report = (() => {
 
   async function open(options = {}) {
     replaying = !!options.replay;
+    asking = !!options.questions;
     chosen.clear();
     let data;
     try {
@@ -220,15 +257,17 @@ const Report = (() => {
       notice(error.message);
       return close();
     }
-    plans = data.suggestions || [];
-    const findings = data.findings || [];
-    if (!findings.length && !plans.length) {
+    plans = asking ? [] : data.suggestions || [];
+    const findings = asking ? [] : data.findings || [];
+    if (!asking && !findings.length && !plans.length) {
       // Too little history to say anything yet: do not make the user page
       // through an empty report to reach the chat.
       if (!replaying) api('/api/report/accept', {ids: []}).catch(() => {});
       return close();
     }
     steps = findings.map(f => ({id: f.id, label: f.title, draw: () => findingStep(f)}));
+    questions = data.about || []; about = null;
+    if (questions.length) steps.push({id: 'about', label: 'A little about you', draw: aboutStep});
     if (plans.length) steps.push({id: 'plans', label: 'Where to start', draw: plansStep});
 
     const c = data.coverage;
@@ -236,6 +275,8 @@ const Report = (() => {
       ? `${data.institution} · ${c.transactions.toLocaleString()} transactions · ${day(c.from)} to ${day(c.to)}`
       : data.institution;
     $('report-partial').hidden = !!data.complete;
+    $('report').classList.toggle('asking', asking);
+    $('report-skip').textContent = asking ? 'Cancel' : 'Skip to chat';
     $('report').hidden = false;
     $('chat').hidden = true;
     document.addEventListener('keydown', onKey);

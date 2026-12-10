@@ -13,7 +13,7 @@ typed: no one can take the name first, and it never holds a real bank.
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from src import demo_data, plaid, store
+from src import about, demo_data, plaid, store
 
 NAME = "Demo"
 
@@ -21,7 +21,8 @@ NAME = "Demo"
 def enter() -> str:
     """Log in to the demo account: make it if it is missing, bring its dates up
     to today, put the opening report back so every visit starts with it, and
-    forget the last visitor's alert settings: everyone shares this account.
+    forget the last visitor's alert settings and answers about themselves:
+    everyone shares this account.
     Returns the account's name."""
     today = date.today()
     with store.edit() as db:
@@ -37,4 +38,5 @@ def enter() -> str:
         user["as_of"] = today.isoformat()
         user["report"] = None
         user.pop("alerts", None)
+        about.forget_all(user)
     return NAME

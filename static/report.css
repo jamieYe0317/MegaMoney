@@ -138,6 +138,10 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
            clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
+/* Only the questions, opened from Settings: no contents, nowhere to go back to. */
+#report.asking :is(.report-rail, #report-back) { display: none; }
+#report.asking .report-nav { justify-content: flex-end; }
+
 @media (max-width: 860px) {
   .report-rail { display: none; }
   .report-stage { padding: 14px 16px 22px; }

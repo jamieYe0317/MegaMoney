@@ -8,9 +8,9 @@ Three kinds of memory, all saved in the user's record (user["memory"]):
               optionally narrowed by amount and date, and is applied to every
               matching row before any tool reads the ledger (see view), so
               totals, charts and answers all use the corrected data.
-  note        anything else worth keeping: a budget, a goal, a fact about the
-              user's money. Notes change no data; they are retrieved when a
-              question is about them.
+  note        anything else worth keeping about the user's money. Notes change no
+              data; they are retrieved when a question is about them.
+              Budgets and goals are not notes: see src/planning.py.
   profile     a lasting fact about the user's life and money (pay, job,
               household, what an employer pays back). A short list, in every
               prompt whatever the question, like a user profile. A profile fact
@@ -312,6 +312,8 @@ def update(user: dict, id: str, text: str | None = None, paused: bool | None = N
             return cover
         changes["covers"] = cover
     found.update(changes)
+    if text is not None and "text" in found.get("about", {}):
+        found["about"]["text"] = text   # typed in the questions (src/about.py): they show it as edited
     if remove_cover:
         found.pop("covers", None)
     if paused is not None:

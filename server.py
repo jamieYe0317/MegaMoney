@@ -32,7 +32,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import agent, alerts, demo, guardrails, ledger, mailer, memory, planning, plaid, report, store
+from src import about, agent, alerts, demo, guardrails, ledger, mailer, memory, planning, plaid, report, store
 
 
 @asynccontextmanager
@@ -382,6 +382,10 @@ def chat_stream(body: Message, username: str = Depends(current_user)) -> Streami
     return StreamingResponse(lines, media_type="application/x-ndjson")
 
 
+class AboutAnswers(BaseModel):
+    answers: dict[str, dict | None]   # by question id; None clears one
+
+
 class MemoryId(BaseModel):
     id: str
 
@@ -420,6 +424,21 @@ def add_memory(body: MemoryNote, username: str = Depends(current_user)) -> dict:
                                                             "covers_per_week", "covers_monthly_amount"}))
         if "error" in result:
             raise HTTPException(400, result["error"])
+    return dashboard(username)
+
+
+@app.post("/api/about")
+def save_about(body: AboutAnswers, username: str = Depends(current_user)) -> dict:
+    """Save what the user answered about themselves, as profile facts."""
+    for answer in body.answers.values():
+        for typed in ("text", "other"):
+            problem = guardrails.check_memory_text(str((answer or {}).get(typed) or ""))
+            if problem:
+                raise HTTPException(400, problem)
+    with chat_locks[username], store.edit() as db:
+        result = about.save(db["users"][username], body.answers)
+        if "error" in result:
+            raise HTTPException(400, result["error"])   # leaves edit() without saving anything
     return dashboard(username)
 
 
@@ -490,6 +509,7 @@ def dashboard(username: str = Depends(current_user)) -> dict:
                   "duplicates_total": leaks["possible_duplicate_charges"]["total"],
                   "price_rises": len(leaks["recurring_price_increases"])},
         "memory": memory.public(saved),
+        "about": about.form(saved),
         "habits": list(planning.HABITS),
         **plan_panel(user),
     }
@@ -672,6 +692,7 @@ def opening_report(username: str = Depends(current_user)) -> dict:
     if not saved["bank"]:
         raise HTTPException(409, "Connect a bank first.")
     return {**report.report(memory.view(saved)),
+            "about": about.form(saved),
             "institution": saved["bank"]["institution"],
             "complete": saved["bank"].get("status") == plaid.HISTORY_COMPLETE}
 

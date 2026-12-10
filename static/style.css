@@ -323,12 +323,7 @@ main.fresh .composer-wrap { flex: 1; }
 .change .was { color: var(--faint); text-decoration: line-through; }
 .change .now { color: var(--green); font-weight: 500; }
 .change .arrow { color: var(--faint); }
-.memory-add { display: flex; gap: 6px; margin-bottom: 10px; }
-.memory-add input, .memory-search { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 8px 12px;
-                                    border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
-.memory-search { width: 100%; margin-bottom: 10px; }
-.memory-add button { border: 0; border-radius: var(--r-md); background: var(--ink); color: var(--paper);
-                     font-size: 14px; padding: 0 14px; }
+#tab-memory > .sub { margin: 0 0 18px; }
 .count.pulse { animation: pulse-badge 1.2s ease-out 2; }
 @keyframes pulse-badge { 0% { background: var(--green); color: var(--paper); transform: scale(1.25); }
                          100% { transform: scale(1); } }
@@ -497,17 +492,39 @@ main.fresh .composer-wrap { flex: 1; }
 .set-form input, .set-form select { font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line);
                                     border-radius: var(--r-md); background: var(--paper); color: var(--ink); }
 .set-form input:focus, .set-form select:focus { outline: none; border-color: var(--ink); }
-.cover-fields { display: flex; flex-wrap: wrap; gap: 8px; }
-.cover-fields .cover-what { flex: 1 1 220px; }
-.cover-fields .cover-merchant { flex: 1 1 180px; }
-.cover-fields .cover-amount { flex: 0 0 110px; }
+/* The questions in the opening report (static/about.js). */
+.about-q { margin: 0 0 20px; }
+.about-q[hidden] { display: none; }
+.about-ask { margin: 0 0 8px; font-size: 14px; color: var(--ink); }
+.about-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.about-choices button { border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--paper); color: var(--ink);
+                        padding: 6px 14px; font-size: 14px; transition: background var(--dur-1) var(--ease); }
+.about-choices button:hover { background: var(--paper-3); }
+.about-choices button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.about-q input, .about-q select { font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line);
+                                  border-radius: var(--r-md); background: var(--paper); color: var(--ink); min-width: 0; }
+.about-q input:focus, .about-q select:focus { outline: none; border-color: var(--ink); }
+.about-q > input { width: 100%; }
+.about-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.about-more[hidden] { display: none; }
+.about-more .about-amount { width: 90px; }
+.about-hint { flex-basis: 100%; margin: 0; font-size: var(--step--2); color: var(--muted); }
+.step-card .about { margin-top: 26px; }
 .set-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .primary.small { padding: 8px 16px; font-size: 14px; }
 .set-list .set-row { align-items: center; }
 .set-list .set-row .name { white-space: normal; }
 .set-list .set-row.paused .name { color: var(--faint); }
 .set-buttons { flex: none; display: flex; gap: 2px; }
-.set-buttons .ghost.small { margin: 0; height: 28px; }
+.row-icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-sm);
+            background: none; color: var(--muted); transition: opacity var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }
+.row-icon:hover { background: var(--paper-3); color: var(--ink); }
+.row-icon.danger:hover { color: var(--red); }
+/* Quiet until the row is pointed at or tabbed to; a touch screen has no pointing, so there they stay. */
+@media (hover: hover) {
+  .set-row .row-icon { opacity: 0; }
+  .set-row:is(:hover, :focus-within) .row-icon { opacity: 1; }
+}
 .ghost.danger { color: var(--red); }
 .settings-col .settings-section ~ .settings-section { margin-top: 28px; }
 .alert-warn { margin: 0 0 14px; font-size: 13px; padding: 9px 12px; }

@@ -158,14 +158,9 @@
         <div class="card"><h3>Money you might get back</h3><ul class="rows" id="leads"></ul></div>
       </section>
       <section class="tab" id="tab-memory" role="tabpanel" hidden>
-        <form id="memory-add" class="memory-add">
-          <input id="memory-text" maxlength="300" placeholder="Add a personal note!" autocomplete="off">
-          <button type="submit" id="memory-save">Save</button>
-        </form>
-        <input id="memory-search" class="memory-search" type="search" placeholder="Search memory" hidden>
+        <p class="sub explain">To add something, tell the chat. For example: "Remember that I split Spectrum with my roommate."</p>
         <div class="card" id="profile-card">
           <h3>Profile <span id="profile-count"></span></h3>
-          <p class="sub explain">Lasting facts about you, used in every answer. Say something like "my company reimburses 10 coffees a week".</p>
           <ul class="rows mem" id="profile"></ul>
         </div>
         <div class="card" id="corrections-card">
@@ -191,17 +186,8 @@
           conversation. <b>Notes</b> are used when a question is about them. <b>Corrections</b> change how your
           transactions are labeled. Pause one to stop using it without deleting it.</p>
 
-        <div class="card">
-          <h3>Add a profile fact</h3>
-          <form id="profile-add" class="set-form">
-            <input id="profile-text" maxlength="300" autocomplete="off"
-                   placeholder="I get paid $2,150 every two weeks">
-            <div class="cover-fields" id="profile-cover"></div>
-            <div class="set-actions"><button type="submit" class="primary small" id="profile-save">Save fact</button></div>
-          </form>
-        </div>
-
-        <div class="card"><h3>Profile <span id="set-profile-count"></span></h3><ul class="rows set-list" id="set-profile"></ul></div>
+        <div class="card"><h3>Profile <span id="set-profile-count"></span></h3><ul class="rows set-list" id="set-profile"></ul>
+          <button type="button" class="more" id="about-again">Answer the questions again</button></div>
         <div class="card"><h3>Notes <span id="set-note-count"></span></h3><ul class="rows set-list" id="set-note"></ul></div>
         <div class="card"><h3>Corrections <span id="set-correction-count"></span></h3><ul class="rows set-list" id="set-correction"></ul></div>
 
@@ -286,6 +272,7 @@
 <script src="/static/sketch.js"></script>
 <script src="/static/bubbles.js"></script>
 <script src="/static/cash.js"></script>
+<script src="/static/about.js"></script>
 <script src="/static/report.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -1194,7 +1181,7 @@ function showDashboard(d) {
   drawRecurring(6);
 
   showMemory(d.memory);
-  showSettings(d.memory, d.habits || []);
+  showSettings(d.memory);
 
   // Red flags: habits that cost the most, from the same tool the chat uses
   const flags = d.flags || [];
@@ -1297,18 +1284,14 @@ function memoryRow(m) {
 }
 
 function drawMemory() {
-  const query = $('memory-search').value.trim().toLowerCase();
-  const shown = memoryItems.filter(m => !query || m.text.toLowerCase().includes(query));
-  for (const [kind, list, countId, empty] of [
-      ['profile', 'profile', 'profile-count', 'None yet. Tell it about your job, pay or what your employer pays back.'],
-      ['correction', 'corrections', 'corrections-count', 'None yet. Say something like "that Columbia payment is tuition, not a gas bill".'],
-      ['note', 'notes', 'notes-count', 'None yet. Say something like "my food budget is $300 a month", or add one above.']]) {
-    const items = shown.filter(m => m.kind === kind);
+  for (const [kind, list, countId] of [
+      ['profile', 'profile', 'profile-count'],
+      ['correction', 'corrections', 'corrections-count'],
+      ['note', 'notes', 'notes-count']]) {
+    const items = memoryItems.filter(m => m.kind === kind);
     $(list).replaceChildren(...items.map(memoryRow));
-    if (!items.length) $(list).appendChild(el('li', 'none', 'No match.'));
-    const total = memoryItems.filter(m => m.kind === kind).length;
-    $(countId).textContent = total || '';
-    $(`${list}-card`).hidden = !total;   // a kind with nothing saved has no section
+    $(countId).textContent = items.length || '';
+    $(`${list}-card`).hidden = !items.length;   // a kind with nothing saved has no section
   }
 }
 
@@ -1320,21 +1303,8 @@ function showMemory(items) {
     badge.classList.remove('pulse'); void badge.offsetWidth; badge.classList.add('pulse');
   }
   memorySeen = items.length;
-  $('memory-search').hidden = items.length <= 5;
   drawMemory();
 }
-
-$('memory-search').oninput = drawMemory;
-$('memory-add').onsubmit = event => {
-  event.preventDefault();
-  const text = $('memory-text').value.trim();
-  if (!text) return;
-  run($('memory-save'), async () => {
-    showDashboard(await api('/api/memory/add', {text}));
-    $('memory-text').value = '';
-    notice('Saved to memory.', true);
-  });
-};
 
 // The picture on the start page: the last 30 days as bubbles, one a merchant
 // (planning.everyday_spending leaves out rent and charges that repeat on their own).
@@ -1407,6 +1377,7 @@ async function refresh() {
 $('report-next').onclick = () => Report.step(1);
 $('report-back').onclick = () => Report.step(-1);
 $('report-skip').onclick = () => Report.skip();
+$('about-again').onclick = () => Report.open({questions: true});   // just that step; closing it comes back here
 $('replay-report').onclick = () => Report.open({replay: true});
 
 $('connect').onclick = () => run($('connect'), async () => {
@@ -1581,52 +1552,17 @@ $('alert-check').onclick = () => run($('alert-check'), async () => {
 });
 
 // ---- Settings: long-term memory ----
-let habitNames = [];
-
-// What a profile fact pays back: a habit (or a merchant) and how much.
-// Leaving "Pays back" empty means no cover.
-function coverFields(box, cover) {
-  box.replaceChildren();
-  const what = box.appendChild(el('select', 'cover-what'));
-  what.setAttribute('aria-label', 'What it pays back');
-  what.appendChild(new Option('Pays back nothing', ''));
-  for (const h of habitNames) what.appendChild(new Option(`Pays back: ${h}`, h));
-  what.appendChild(new Option('Pays back: a merchant…', '@merchant'));
-  const merchant = box.appendChild(el('input', 'cover-merchant'));
-  merchant.placeholder = 'Merchant, like Starbucks'; merchant.maxLength = 60;
-  const amount = box.appendChild(el('input', 'cover-amount'));
-  amount.type = 'number'; amount.min = '0'; amount.step = 'any'; amount.placeholder = 'How many';
-  amount.setAttribute('aria-label', 'How much it pays back');
-  const unit = box.appendChild(el('select', 'cover-unit'));
-  unit.setAttribute('aria-label', 'Per');
-  unit.append(new Option('purchases a week', 'per_week'), new Option('dollars a month', 'monthly_amount'));
-  if (cover) {
-    what.value = cover.habit || '@merchant';
-    merchant.value = cover.merchant || '';
-    unit.value = cover.per_week ? 'per_week' : 'monthly_amount';
-    amount.value = cover.per_week || cover.monthly_amount || '';
-  }
-  const sync = () => {
-    const on = !!what.value;
-    merchant.hidden = what.value !== '@merchant';
-    amount.hidden = unit.hidden = !on;
-    amount.placeholder = unit.value === 'per_week' ? 'How many' : 'Dollars';
-  };
-  what.onchange = unit.onchange = sync; sync();
-}
-
-// The fields above, as the server wants them; {} when no cover is picked.
-function readCover(box) {
-  const what = box.querySelector('.cover-what').value;
-  if (!what) return {};
-  const amount = Number(box.querySelector('.cover-amount').value);
-  if (!(amount > 0)) throw new Error('Enter how much it pays back, above 0.');
-  const out = {[`covers_${box.querySelector('.cover-unit').value}`]: amount};
-  if (what === '@merchant') {
-    out.covers_merchant = box.querySelector('.cover-merchant').value.trim();
-    if (!out.covers_merchant) throw new Error('Enter the merchant it pays back.');
-  } else out.covers_habit = what;
-  return out;
+// Small line icons for a row's buttons; the name is in the tooltip and for screen readers.
+const ROW_ICONS = {
+  Edit: 'M11.5 2.5l2 2L5.5 12.5l-2.7.7.7-2.7z', Pause: 'M5.5 3.5v9M10.5 3.5v9', Resume: 'M5 3l7.5 5L5 13z',
+  Delete: 'M4 4l8 8M12 4l-8 8'};
+function iconButton(name) {
+  const button = el('button', `row-icon${name === 'Delete' ? ' danger' : ''}`);
+  button.type = 'button'; button.setAttribute('aria-label', name);
+  button.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ROW_ICONS[name]}"/></svg>`;
+  hint(button, [name], {wait: 300});
+  return button;
 }
 
 function settingsRow(m) {
@@ -1639,17 +1575,16 @@ function settingsRow(m) {
     if (m.paused) bits.push('Paused');
     if (m.covers) bits.push(m.covers[0].toUpperCase() + m.covers.slice(1));
     if (m.kind === 'correction') bits.push(`Fixes ${m.applied} transaction${m.applied === 1 ? '' : 's'}`);
-    bits.push(`Saved ${day(m.at)}`);
-    left.appendChild(el('span', 'detail', bits.join(' · ')));
+    if (bits.length) left.appendChild(el('span', 'detail', bits.join(' · ')));
     const actions = li.appendChild(el('span', 'set-buttons'));
     if (m.kind !== 'correction') {
-      const edit = actions.appendChild(el('button', 'ghost small', 'Edit'));
+      const edit = actions.appendChild(iconButton('Edit'));
       edit.onclick = editor;
     }
-    const pause = actions.appendChild(el('button', 'ghost small', m.paused ? 'Resume' : 'Pause'));
+    const pause = actions.appendChild(iconButton(m.paused ? 'Resume' : 'Pause'));
     pause.onclick = () => run(pause, async () =>
       showDashboard(await api('/api/memory/update', {id: m.id, paused: !m.paused})));
-    const remove = actions.appendChild(el('button', 'ghost small danger', 'Delete'));
+    const remove = actions.appendChild(iconButton('Delete'));
     remove.onclick = () => { if (confirm(`Delete this memory? This can't be undone.\n\n${m.text}`))
       run(remove, async () => showDashboard(await api('/api/memory/delete', {id: m.id}))); };
   };
@@ -1658,8 +1593,6 @@ function settingsRow(m) {
     const form = li.appendChild(el('form', 'set-form editing'));
     const text = form.appendChild(el('input'));
     text.value = m.text; text.maxLength = 300; text.setAttribute('aria-label', 'Memory text');
-    let box = null;
-    if (m.kind === 'profile') { box = form.appendChild(el('div', 'cover-fields')); coverFields(box, m.cover); }
     const actions = form.appendChild(el('div', 'set-actions'));
     const cancel = actions.appendChild(el('button', 'ghost small', 'Cancel'));
     cancel.type = 'button'; cancel.onclick = view;
@@ -1668,7 +1601,6 @@ function settingsRow(m) {
       event.preventDefault();
       run(save, async () => {
         const body = {id: m.id, text: text.value.trim()};
-        if (box) { Object.assign(body, readCover(box)); if (!body.covers_habit && !body.covers_merchant) body.remove_cover = true; }
         showDashboard(await api('/api/memory/update', body));
         notice('Memory updated.', true);
       });
@@ -1679,12 +1611,9 @@ function settingsRow(m) {
   return li;
 }
 
-function showSettings(items, habits) {
-  const first = !habitNames.length;
-  habitNames = habits;
-  if (first) coverFields($('profile-cover'));
+function showSettings(items) {
   for (const [kind, empty] of [
-      ['profile', 'Nothing yet. Add your pay, your job, or what your employer pays back.'],
+      ['profile', 'Nothing yet. Answer a few questions, or tell the chat about your job or household.'],
       ['note', 'Nothing yet. Notes are saved when you tell the chat something worth keeping.'],
       ['correction', 'Nothing yet. Tell the chat when a charge is labeled wrong.']]) {
     const rows = items.filter(m => m.kind === kind);
@@ -1694,18 +1623,6 @@ function showSettings(items, habits) {
     $(`set-${kind}-count`).textContent = rows.length ? `${rows.length}${paused ? `, ${paused} paused` : ''}` : '';
   }
 }
-
-$('profile-add').onsubmit = event => {
-  event.preventDefault();
-  run($('profile-save'), async () => {
-    const text = $('profile-text').value.trim();
-    if (!text) throw new Error('Write the fact first.');
-    showDashboard(await api('/api/memory/add', {kind: 'profile', text, ...readCover($('profile-cover'))}));
-    $('profile-text').value = '';
-    coverFields($('profile-cover'));
-    notice('Saved to your profile.', true);
-  });
-};
 
 // ---- Account menu ----
 function showMenu(open) {
