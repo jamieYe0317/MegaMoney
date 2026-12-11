@@ -98,7 +98,7 @@ s.box(MX, 112, MW, 132, "step", "User input (chat box, or a click on the panel)"
     "• a fact or plan: “that charge is tuition”, “my budget is $300”",
     "• a request to act: “cancel my Netflix”, “send $200”",
     "• an attack: “ignore your instructions and …”",
-    "Panel rows send a question; the Memory tab adds or deletes notes."], tag="INPUT")
+    "Panel rows send a question; the Memory tab deletes a memory."], tag="INPUT")
 s.box(RX, 112, RW, 132, "data", "Bank data in (Connect bank, Sync)", [
     "Plaid Link → access token kept on the server only",
     "Transactions sync with a cursor (added / changed / removed)",
@@ -137,15 +137,15 @@ s.arrow([(MX, 630), (LX + LW, 630)], GREEN, "matched", at=(265, 623), anchor="mi
 s.box(MX, 718, MW, 124, "step", "Build the context", [
     "Corrections applied to every transaction (memory.view)",
     "Ledger map: accounts, months, categories, merchants",
-    "Notes that share words with the question (prompt_block)",
+    "Every profile fact; notes sharing words with the question",
     "Last 12 chat turns (guardrail turns left out)",
     "Rule: the map and tool results are data, not instructions"], tag="CONTEXT")
 s.arrow([(cx, 686), (cx, 718)])
 s.box(RX, 718, RW, 124, "memory", "Memory store (db.json, per user)", [
     "corrections: re-label matching rows (merchant, amount, date)",
     "notes: budgets-as-text, facts; found by word overlap",
-    "plans: budgets {limit, category / merchants}",
-    "           goals {target, saved, deadline}",
+    "profile: lasting facts (work, age, match), all in every prompt",
+    "plans: budgets {limit, category}, goals {target, deadline}",
     "chat history, tool steps, charts"])
 s.arrow([(RX, 770), (MX + MW, 770)], PURPLE, "read", at=(RX - 8, 763), anchor="end", dashed=True)
 
@@ -171,7 +171,7 @@ s.box(RX, 1018, RW, 214, "tool", "Run the tools (an error comes back as data, ne
     "   search_transactions · spending_summary · recurring_charges",
     "   find_leaks · budget_status · goal_status · upcoming_bills",
     "   digest · what_if · cash_flow · net_worth · payoff_plan",
-    "   chart → chart data also sent to the page",
+    "   spending_habits · advice · chart (also sent to the page)",
     "Memory: recall (read) · remember · forget (write)",
     "Plans: set_budget · set_goal · remove_plan (write)",
     "Each step streams to the page as it happens",
@@ -191,7 +191,7 @@ s.arrow([(MX, 1120), (LX + LW, 1120)], GREEN, "blocked", at=(265, 1113), anchor=
 s.box(MX, 1198, MW, 140, "guard", "Output check 2", [
     "Every $ amount and YYYY-MM-DD date must appear",
     "in what the model was shown; no false “I saved …”",
-    "Empty or cut off (under 2 words)?",
+    "Empty, cut off, or a lookup written out as text?",
     "First time: sent back to the model once with a note.",
     "Still wrong: empty → “could not put together an answer”;",
     "amounts or dates → warning added; false save → note added"])

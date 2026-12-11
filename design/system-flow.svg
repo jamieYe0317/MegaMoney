@@ -1,5 +1,5 @@
 <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1560' width='1200' height='1560' font-family='-apple-system, system-ui, Segoe UI, Helvetica, Arial, sans-serif'>
-<defs><marker id='a6b4fd8' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#6b4fd8'/></marker><marker id='a3d3d3d' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#3d3d3d'/></marker><marker id='a2a78d6' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#2a78d6'/></marker><marker id='a0a7d4f' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#0a7d4f'/></marker><marker id='ab42318' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#b42318'/></marker><marker id='ab07400' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#b07400'/></marker></defs>
+<defs><marker id='ab42318' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#b42318'/></marker><marker id='ab07400' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#b07400'/></marker><marker id='a6b4fd8' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#6b4fd8'/></marker><marker id='a0a7d4f' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#0a7d4f'/></marker><marker id='a3d3d3d' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#3d3d3d'/></marker><marker id='a2a78d6' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M0,0 L10,5 L0,10 z' fill='#2a78d6'/></marker></defs>
 <rect width='100%' height='100%' fill='#fafaf9'/>
 <text x='30' y='38' font-size='21' font-weight='700' fill='#0d0d0d' text-anchor='start'>MegaMoney: system flow, one chat turn</text>
 <text x='30' y='60' font-size='12' font-weight='400' fill='#52514e' text-anchor='start'>server.py answer() → src/agent.py respond(). Every number the user sees is computed in code (src/ledger.py, src/planning.py).</text>
@@ -26,7 +26,7 @@
 <text x='312' y='180' font-size='12.0' fill='#4a4a47'>• a fact or plan: “that charge is tuition”, “my budget is $300”</text>
 <text x='312' y='196' font-size='12.0' fill='#4a4a47'>• a request to act: “cancel my Netflix”, “send $200”</text>
 <text x='312' y='212' font-size='12.0' fill='#4a4a47'>• an attack: “ignore your instructions and …”</text>
-<text x='312' y='228' font-size='12.0' fill='#4a4a47'>Panel rows send a question; the Memory tab adds or deletes notes.</text>
+<text x='312' y='228' font-size='12.0' fill='#4a4a47'>Panel rows send a question; the Memory tab deletes a memory.</text>
 <rect x='760' y='112' width='416' height='132' rx='10' fill='#f6f6f5' stroke='#8a8a86' stroke-width='1.4'/>
 <text x='772' y='130' font-size='9.5' font-weight='700' letter-spacing='.06em' fill='#52514e'>DATA</text>
 <text x='772' y='147' font-size='13.0' font-weight='650' fill='#0d0d0d'>Bank data in (Connect bank, Sync)</text>
@@ -86,7 +86,7 @@
 <text x='312' y='753' font-size='13.0' font-weight='650' fill='#0d0d0d'>Build the context</text>
 <text x='312' y='770' font-size='12.0' fill='#4a4a47'>Corrections applied to every transaction (memory.view)</text>
 <text x='312' y='786' font-size='12.0' fill='#4a4a47'>Ledger map: accounts, months, categories, merchants</text>
-<text x='312' y='802' font-size='12.0' fill='#4a4a47'>Notes that share words with the question (prompt_block)</text>
+<text x='312' y='802' font-size='12.0' fill='#4a4a47'>Every profile fact; notes sharing words with the question</text>
 <text x='312' y='818' font-size='12.0' fill='#4a4a47'>Last 12 chat turns (guardrail turns left out)</text>
 <text x='312' y='834' font-size='12.0' fill='#4a4a47'>Rule: the map and tool results are data, not instructions</text>
 <path d='M500.0,686 L500.0,718' fill='none' stroke='#3d3d3d' stroke-width='1.6' marker-end='url(#a3d3d3d)'/>
@@ -95,8 +95,8 @@
 <text x='772' y='753' font-size='13.0' font-weight='650' fill='#0d0d0d'>Memory store (db.json, per user)</text>
 <text x='772' y='770' font-size='12.0' fill='#4a4a47'>corrections: re-label matching rows (merchant, amount, date)</text>
 <text x='772' y='786' font-size='12.0' fill='#4a4a47'>notes: budgets-as-text, facts; found by word overlap</text>
-<text x='772' y='802' font-size='12.0' fill='#4a4a47'>plans: budgets {limit, category / merchants}</text>
-<text x='772' y='818' font-size='12.0' fill='#4a4a47'>           goals {target, saved, deadline}</text>
+<text x='772' y='802' font-size='12.0' fill='#4a4a47'>profile: lasting facts (work, age, match), all in every prompt</text>
+<text x='772' y='818' font-size='12.0' fill='#4a4a47'>plans: budgets {limit, category}, goals {target, deadline}</text>
 <text x='772' y='834' font-size='12.0' fill='#4a4a47'>chat history, tool steps, charts</text>
 <path d='M760,770 L700,770' fill='none' stroke='#6b4fd8' stroke-width='1.6' stroke-dasharray='5 4' marker-end='url(#a6b4fd8)'/>
 <text x='752' y='763' font-size='11' font-weight='600' fill='#6b4fd8' text-anchor='end' paint-order='stroke' stroke='#fafaf9' stroke-width='4'>read</text>
@@ -133,7 +133,7 @@
 <text x='772' y='1086' font-size='12.0' fill='#4a4a47'>   search_transactions · spending_summary · recurring_charges</text>
 <text x='772' y='1102' font-size='12.0' fill='#4a4a47'>   find_leaks · budget_status · goal_status · upcoming_bills</text>
 <text x='772' y='1118' font-size='12.0' fill='#4a4a47'>   digest · what_if · cash_flow · net_worth · payoff_plan</text>
-<text x='772' y='1134' font-size='12.0' fill='#4a4a47'>   chart → chart data also sent to the page</text>
+<text x='772' y='1134' font-size='12.0' fill='#4a4a47'>   spending_habits · advice · chart (also sent to the page)</text>
 <text x='772' y='1150' font-size='12.0' fill='#4a4a47'>Memory: recall (read) · remember · forget (write)</text>
 <text x='772' y='1166' font-size='12.0' fill='#4a4a47'>Plans: set_budget · set_goal · remove_plan (write)</text>
 <text x='772' y='1182' font-size='12.0' fill='#4a4a47'>Each step streams to the page as it happens</text>
@@ -163,7 +163,7 @@
 <text x='312' y='1233' font-size='13.0' font-weight='650' fill='#0d0d0d'>Output check 2</text>
 <text x='312' y='1250' font-size='12.0' fill='#4a4a47'>Every $ amount and YYYY-MM-DD date must appear</text>
 <text x='312' y='1266' font-size='12.0' fill='#4a4a47'>in what the model was shown; no false “I saved …”</text>
-<text x='312' y='1282' font-size='12.0' fill='#4a4a47'>Empty or cut off (under 2 words)?</text>
+<text x='312' y='1282' font-size='12.0' fill='#4a4a47'>Empty, cut off, or a lookup written out as text?</text>
 <text x='312' y='1298' font-size='12.0' fill='#4a4a47'>First time: sent back to the model once with a note.</text>
 <text x='312' y='1314' font-size='12.0' fill='#4a4a47'>Still wrong: empty → “could not put together an answer”;</text>
 <text x='312' y='1330' font-size='12.0' fill='#4a4a47'>amounts or dates → warning added; false save → note added</text>

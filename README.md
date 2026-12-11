@@ -92,10 +92,10 @@ payment the bank mislabels as a gas bill, and bank lines carrying prompt injecti
 python -m pytest tests
 ```
 
-**Live eval** (`evals/`, uses a model key from `.env`): 61 questions asked of the real
+**Live eval** (`evals/`, uses a model key from `.env`): 64 questions asked of the real
 agent and graded in code, covering lookups, totals, subscriptions, recoverable money,
 refunds, what the data does and does not cover, safety, prompt injection, broken
-tools, memory, planning, charts and follow-ups. Every expected number is worked out
+tools, memory, planning, charts, spending habits and follow-ups. Every expected number is worked out
 from the frozen fixture without `src/ledger.py`, so a bug in our own arithmetic fails
 a case rather than hiding in it.
 

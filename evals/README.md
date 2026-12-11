@@ -30,7 +30,7 @@ Models use the app's `provider:model` ids, and `--model` can be repeated. Other 
 - `--repeat 3`: each question 3 times, to see how stable the answers are
 - `--label new-prompt`: a tag in the report's file name
 - `--list`: print the questions and expected answers, without calling a model
-- `--self-test`: check the scorer with a fake perfect model (should be 61/61)
+- `--self-test`: check the scorer with a fake perfect model (should be 64/64)
 - `--rescore evals/results/FILE.json`: re-check a saved run's replies after you edit `cases.py`, without calling the model again
 
 If a key is also set in your shell (for example `export GEMINI_API_KEY=...` in `~/.zshrc`), the shell value wins over `.env`.

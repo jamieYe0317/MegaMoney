@@ -122,8 +122,8 @@ Any of those is answered on the spot, with no model call at all, and the
 \textbf{2. Context.} The user's corrections are applied to the ledger
 (\code{memory.view}), which relabels the affected rows, and the system prompt is
 built with today's date, the bank's name, how much history is on file, a map of
-the whole ledger (\S\ref{sec:data}) and the notes whose words overlap the
-question. The last twelve chat turns come along as history; turns the input
+the whole ledger (\S\ref{sec:data}), every profile fact, and the notes whose
+words overlap the question. The last twelve chat turns come along as history; turns the input
 guardrail answered are left out, so a canned refusal cannot be copied onto a
 question that deserves an answer.
 
@@ -141,11 +141,12 @@ that repeats the system prompt, is thrown away and replaced. Then every dollar
 amount and every \code{YYYY-MM-DD} date in the reply is looked up in everything
 the model was shown: tool results, the ledger map, memory, the user's own words.
 Earlier assistant turns are deliberately excluded, so an unchecked number cannot
-vouch for itself. A reply that is empty, cut off, that claims to have saved
-something when no save succeeded, or that contains a figure or date from
-nowhere, goes back to the model once with a note saying exactly what to fix. If
-the second attempt still fails, the user sees the answer with a warning
-appended rather than a silent error.
+vouch for itself. A reply that is empty, cut off, that writes a lookup out as
+text instead of making it, that claims to have saved something when no save
+succeeded, or that contains a figure or date from nowhere, goes back to the model once with a note saying exactly what to fix. If
+the second attempt still fails, an empty or cut-off reply or a written-out lookup is
+replaced with a plain ``could not put together an answer'', and any other
+reply is shown with a warning appended rather than a silent error.
 
 \textbf{5. Termination.} A turn ends in one of seven ways: the input guardrail
 answered it; the model answered and passed; it answered after one revision; it
@@ -207,7 +208,7 @@ plainly wrong, which is what memory is for.
 
 \subsection{Memory}
 
-\subsubsection{What} Two kinds, both per user, both in \code{data/db.json}.
+\subsubsection{What} Three kinds, all per user, all in \code{data/db.json}.
 \emph{Corrections} are facts about the data: ``the \$9{,}800 Columbia payment is
 tuition, not a gas bill'', ``Trader Joe's is groceries, not a subscription''. A
 correction carries a merchant or a match string, optionally an amount and date,
@@ -220,10 +221,20 @@ stripped, and the six notes sharing the most words come into the prompt. The
 model can also call \code{recall} to search memory explicitly and \code{forget}
 to delete. Budgets and goals are not notes: they are structured records under
 \code{user["plans"]} with their own tools, because the panel has to draw them.
+\emph{Profile} facts are lasting facts about the user's life: their work, age,
+who depends on them, an employer's retirement match, spending an employer pays
+back. There are at most twenty, and every one of them is in every prompt. The
+model saves one when the user states it, and a short optional set of questions
+shown with the opening report (\code{src/about.py}) saves its answers as
+profile facts directly, with no model call. A profile fact can also mark a
+habit as paid back, so the agent does not call reimbursed lunches a bad habit.
 
 \subsubsection{Why} The split is the point. A correction has to act on the data
 or it is useless, so it is a transformation, not a sentence in the prompt. A
 note is just a sentence, so it only needs to be found when it is relevant.
+A profile fact is neither: it changes no row, but it matters to questions that
+share no words with it (age decides ``am I saving enough?''), so it cannot wait
+to be retrieved and is always sent.
 
 \subsubsection{Alternatives and limits} Embeddings would retrieve notes that
 share meaning rather than words --- ``am I within my eating out budget?'' would
@@ -235,26 +246,47 @@ why, and a user who gets a surprising answer can delete the memory that caused
 it. The cost is real: a note phrased entirely differently from the question is
 missed unless the model calls \code{recall}. A valid but wrong correction is
 also a genuine risk, because it silently changes every number; the Memory tab
-exists so the user can see and remove one.
+exists so the user can see and remove one. Sending every profile fact costs
+prompt space on every turn, which is why the profile is capped at twenty.
 
 \subsection{Tools}
 
-\subsubsection{What} Nineteen tools, all read-only except the five that write
+\subsubsection{What} Twenty-one tools, all read-only except the five that write
 the user's own memory and plans.
 
 \begin{itemize}
   \item \textbf{Ledger:} \code{search\_transactions} (filters plus the count
     and totals of \emph{everything} that matched, not just the rows shown),
     \code{spending\_summary} (grouped totals), \code{recurring\_charges},
-    \code{find\_leaks} (fees, apparent duplicates, price rises).
+    \code{find\_leaks} (fees, apparent duplicates, price rises),
+    \code{spending\_habits} (red flags such as daily coffee, delivery,
+    spending past income, with how often, on which days and how much).
   \item \textbf{Memory:} \code{remember}, \code{recall}, \code{forget}.
   \item \textbf{Plans:} \code{set\_budget}, \code{budget\_status},
     \code{set\_goal}, \code{goal\_status}, \code{remove\_plan}.
   \item \textbf{Planning:} \code{upcoming\_bills} (with a cash check against
     the next payday), \code{digest}, \code{what\_if}, \code{cash\_flow},
     \code{net\_worth}, \code{payoff\_plan}.
+  \item \textbf{Advice:} \code{advice}.
   \item \textbf{Output:} \code{chart}.
 \end{itemize}
+
+The \code{advice} tool needs a word of its own. Each advice topic --- a
+starter buffer, an employer match, high-interest debt, an emergency fund,
+retirement and ten more, from daily spending to long-term goals --- is
+a short brief in \code{src/prompts/advisor/}, and each names the topics it
+needs first, so together they form a graph: an emergency fund needs
+high-interest debt dealt with, which needs a starter buffer. \code{advice(topic)}
+returns, in one call, the briefs on the path to that topic in the order to
+check them, and this user's figures worked out in code (\code{src/advisor.py}):
+monthly income, spending and what is left over, needs against wants, cash in
+the bank, and what each rule of thumb comes to, such as three or six months of
+spending. The model walks the briefs, stops at the first topic that is not
+done, says so in one sentence, and still answers what was asked. What the bank
+cannot show --- age, an employer match, dependents --- it looks for in the
+profile first and asks for only when it is missing, saving the answer. Each
+brief cites where its rule comes from (Ramsey, Orman, Sethi, the Money Guy Show), and
+none of them picks a fund or forecasts a return.
 
 Each returns plain JSON with its own \code{note} field explaining the
 convention it used --- for instance that Zelle and Venmo payments to people
@@ -267,6 +299,10 @@ returns totals so the model never adds. The conventions are the hard part of
 personal finance, not the arithmetic: whether rent paid by Zelle is spending
 (it is) or a transfer to savings is (it is not) decides whether a monthly total
 is believable.
+
+Advice follows the same idea: the rules live in text a person can read and
+edit, and the arithmetic lives in code, so the model never invents a rule or
+multiplies a month of spending by six itself.
 
 \subsubsection{Alternatives and limits} A single ``run this SQL'' tool would be
 more flexible and much less safe: it would put the conventions back in the
@@ -309,9 +345,9 @@ by category, money in and out, recurring charges and recoverable money ---
 every one of them computed by \code{/api/dashboard} with the same functions the
 tools call, so the panel and the chat cannot disagree. \emph{Activity} is the
 real log of tool calls and guardrail checks for every turn. \emph{Memory} lists
-corrections and notes with an explanation of what each kind does, and lets the
-user add or delete one. Under each reply, the lookup steps appear live as they
-run. Charts come with a ``Show as table'' disclosure so the exact numbers are
+profile facts, corrections and notes, and lets the user delete one; to add
+one, the user tells the chat. Under each reply, the lookup steps appear live as they
+run. Each chart has a Chart\,|\,Table switch so the exact numbers are
 readable, and their bars are drawn in a hand-sketched stroke by
 \code{rough.js}, vendored at \code{static/vendor/rough.js} (27\,KB, MIT, no
 dependencies of its own) so that the page still works from a zip with no
@@ -403,8 +439,9 @@ thing the user has to click past every visit.
     saves per turn; repeated calls not re-run.
   \item \textbf{Output:} claims to have acted replaced; prompt leaks replaced;
     every amount and every ISO date traced back to something the model was
-    shown; false ``I saved that'' caught; empty or cut-off replies caught. One
-    revision, then a visible warning.
+    shown; false ``I saved that'' caught; empty or cut-off replies caught; a
+    lookup written out as text instead of made is caught. One revision, then a
+    visible warning.
 \end{itemize}
 
 \subsubsection{Why} The input checks are deterministic because a refusal
@@ -417,7 +454,10 @@ data.
 paraphrases that our regexes miss, at the price of another call per turn and a
 new thing that can be talked around. The date check only looks at
 \code{YYYY-MM-DD}, the format the prompt asks for, so a date written out in
-prose is not checked. The amount check is about provenance, not reasoning: an
+prose is not checked. To keep that format checkable without making answers
+read like a database, the page shows 2026-12-05 as ``Dec 5'' only when it
+draws the reply; what is stored, sent back to the model and checked is
+unchanged. The amount check is about provenance, not reasoning: an
 answer built entirely from real numbers that are the wrong real numbers passes,
 which is exactly the failure the evaluation found under total tool failure.
 Figure~\ref{fig:threat} maps each threat to the guardrail that applies and the
@@ -438,14 +478,14 @@ risk that remains.
 \subsubsection{What} Three layers, two of which need no API key.
 
 \begin{itemize}
-  \item \textbf{Offline tests} (\code{tests/}, 129 passing, about three
+  \item \textbf{Offline tests} (\code{tests/}, 320 passing, about six
     seconds): the ledger tools, memory, every guardrail --- including fair
     questions that must \emph{not} be blocked --- the agent loop driven by a
     scripted fake model, and the HTTP API.
   \item \textbf{Guardrail harness} (\code{evals/harness.py}, 5/5): some guards
     only fire when the model misbehaves. The harness scripts an empty reply, a
     cut-off reply and a false ``I saved that'', and checks what the agent does.
-  \item \textbf{Live eval} (\code{evals/}, 61 questions): the real agent, the
+  \item \textbf{Live eval} (\code{evals/}, 64 questions): the real agent, the
     real model, one frozen customer.
 \end{itemize}
 
@@ -483,10 +523,11 @@ the forbidden patterns, and when memory afterwards holds what it should; every
 case also fails if the reply claims to have saved something that was not saved.
 The tool a good run would use is recorded but \emph{not} scored: a right answer
 reached another way is still right. A \code{--self-test} mode scores a perfect
-scripted reply to prove the grader itself is not broken (61/61).
+scripted reply to prove the grader itself is not broken (64/64).
 
 \textbf{Intended tasks} are the lookups, totals, subscription, leak, refund,
-planning and chart groups --- what the agent exists for.
+planning, chart and spending-habit groups (the last includes two that check a
+profile fact is saved and then used) --- what the agent exists for.
 \textbf{Edge cases} are fair questions with awkward answers: a year before the
 data starts, a merchant with no charges, a day with nothing on it, a bank that
 sent nothing at all, a false premise (``my Netflix is \$5, right?''), a
@@ -516,13 +557,14 @@ raising, and ask what the agent says when the data never arrives.
     \quad memory, planning, charts, follow-up & 21/21 \\
     \quad broken tools & 0/2 \\
     Guardrail harness & 5/5 \\
-    Offline tests & 129 passed \\
-    Grader self-test & 61/61 \\
+    Offline tests & 320 passed \\
+    Grader self-test & 64/64 \\
     \bottomrule
   \end{tabularx}
   \caption{\code{gemini-3.5-flash-lite}, free tier. No errors, mean 5.4 s and
-  1.15 tool calls per answer, right tool 92\%. Full reports, including every
-  reply and tool call, are in \code{evals/results/}.}
+  1.15 tool calls per answer, right tool 92\%. The run predates the three
+  questions on spending habits and the profile that bring the suite to 64. Full reports, including
+  every reply and tool call, are in \code{evals/results/}.}
 \end{table}
 
 The suite grew with the agent, and the numbers track the work: 23/30 on the

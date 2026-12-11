@@ -9,8 +9,8 @@ Everything the design document cites, and the run it came from. Written
 |---|---|---|
 | Live eval, 61 questions | 58/61 (95%), 0 errors, 5.4 s per answer, right tool 92% | `20261206-175856-main-9e16629-gemini_gemini-3.5-flash-lite-final.json` |
 | Guardrail harness, scripted misbehaviour | 5/5 | `python evals/harness.py` |
-| Offline tests | 129 passed | `python -m pytest tests` |
-| Scorer self-test (perfect model) | 61/61 | `python evals/run.py --self-test` |
+| Offline tests | 320 passed | `python -m pytest tests` |
+| Scorer self-test (perfect model) | 64/64 | `python evals/run.py --self-test` |
 
 Earlier runs of the same suite are in this folder, and the older `eval/`
 runner's reports are in `archive-eval/`. They show the climb: 23/30 on the
