@@ -744,7 +744,19 @@ function inline(parent, text) {
   return parent;
 }
 
+// The chat writes dates as the ledger does (2026-12-05) so the date check can
+// verify them; show them as people say them: Dec 5, or Dec 5, 2027 in another year.
+function friendlyDates(text) {
+  const year = new Date().getFullYear();
+  return text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (iso, y) => {
+    const d = new Date(iso + 'T00:00');
+    if (isNaN(d)) return iso;
+    return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...(+y === year ? {} : {year: 'numeric'})});
+  });
+}
+
 function markdown(text) {
+  text = friendlyDates(text || '');
   const out = document.createDocumentFragment();
   let para = null, list = null;
   const end = () => { para = null; list = null; };
