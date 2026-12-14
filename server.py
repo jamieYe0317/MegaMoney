@@ -142,20 +142,22 @@ def login(body: Credentials, response: Response) -> dict:
 def logout(response: Response, session: str | None = Cookie(default=None)) -> dict:
     with store.edit() as db:
         db["sessions"].pop(session or "", None)
+    demo.chats.pop(session or "", None)
     response.delete_cookie("session")
     return {}
 
 
 @app.get("/api/me")
-def me(username: str = Depends(current_user)) -> dict:
+def me(username: str = Depends(current_user), session: str | None = Cookie(default=None)) -> dict:
     user = store.read()["users"][username]
     bank = user["bank"] and {
         "institution": user["bank"]["institution"], "linked_at": user["bank"]["linked_at"],
         "accounts": ledger.list_accounts(user)["accounts"], **ledger.coverage(user)}
     return {"username": username, "bank": bank, "plaid_env": plaid.env(),
             "plaid_ready": plaid.configured(), "models": agent.models(),
-            # The opening report is shown once, right after a bank is connected.
-            "report_seen": bool(user.get("report"))}
+            # The opening report is shown once, right after a bank is connected;
+            # in the shared demo account, once for each login.
+            "report_seen": demo.seen(user, session) if username == demo.NAME else bool(user.get("report"))}
 
 
 # ---- Bank binding ------------------------------------------------------------
@@ -204,12 +206,12 @@ def exchange(body: PublicToken, username: str = Depends(current_user)) -> dict:
 
 
 @app.post("/api/plaid/sync")
-def sync(username: str = Depends(current_user)) -> dict:
+def sync(username: str = Depends(current_user), session: str | None = Cookie(default=None)) -> dict:
     bank = store.read()["users"][username]["bank"]
     if not bank:
         raise HTTPException(409, "Connect a bank first.")
     if username == demo.NAME:   # sample data: nothing new to fetch
-        return me(username)
+        return me(username, session)
     try:
         save_sync(username, plaid.sync(bank["access_token"], bank["cursor"]))
     except plaid.PlaidError as error:
@@ -238,24 +240,31 @@ def disconnect(username: str = Depends(current_user)) -> dict:
 
 # ---- Chat ------------------------------------------------------------------
 
+def conversation(user: dict, username: str, session: str | None) -> list[dict]:
+    """A user's chat so far: saved with the account, except in the shared demo
+    account, where each login session has its own and none is saved."""
+    return demo.chat(session) if username == demo.NAME else user["chat"]
+
+
 @app.get("/api/chat")
-def history(username: str = Depends(current_user)) -> list[dict]:
-    return store.read()["users"][username]["chat"]
+def history(username: str = Depends(current_user), session: str | None = Cookie(default=None)) -> list[dict]:
+    return conversation(store.read()["users"][username], username, session)
 
 
 @app.post("/api/chat/clear")
-def clear_chat(username: str = Depends(current_user)) -> dict:
+def clear_chat(username: str = Depends(current_user), session: str | None = Cookie(default=None)) -> dict:
     """Delete the conversation, and with it the activity log. Bank data stays."""
     with chat_locks[username], store.edit() as db:
-        db["users"][username]["chat"] = []
+        conversation(db["users"][username], username, session).clear()
     return {}
 
 
 @app.post("/api/chat/delete")
-def delete_turn(body: Turn, username: str = Depends(current_user)) -> list[dict]:
+def delete_turn(body: Turn, username: str = Depends(current_user),
+                session: str | None = Cookie(default=None)) -> list[dict]:
     """Delete one question and its answer. Returns the chat that is left."""
     with chat_locks[username], store.edit() as db:
-        chat = db["users"][username]["chat"]
+        chat = conversation(db["users"][username], username, session)
         i = body.index
         if not (0 <= i < len(chat) - 1 and chat[i]["role"] == "user"
                 and chat[i]["content"] == body.question and chat[i + 1]["role"] == "assistant"):
@@ -265,12 +274,13 @@ def delete_turn(body: Turn, username: str = Depends(current_user)) -> list[dict]
 
 
 @app.post("/api/chat/rewind")
-def rewind(body: Turn, username: str = Depends(current_user)) -> list[dict]:
+def rewind(body: Turn, username: str = Depends(current_user),
+           session: str | None = Cookie(default=None)) -> list[dict]:
     """Go back to before a question: it and everything after it are deleted.
     Returns the chat that is left. Memories, budgets and goals saved since
     then stay: they are the user's, not the conversation's."""
     with chat_locks[username], store.edit() as db:
-        chat = db["users"][username]["chat"]
+        chat = conversation(db["users"][username], username, session)
         i = body.index
         if not (0 <= i < len(chat) and chat[i]["role"] == "user" and chat[i]["content"] == body.question):
             raise HTTPException(409, "That message has changed. Reload the page and try again.")
@@ -302,7 +312,7 @@ def checked_message(body: Message) -> tuple[str, str]:
     return message, model
 
 
-def answer(username: str, message: str, model: str, on_event=None) -> dict:
+def answer(username: str, message: str, model: str, on_event=None, session: str | None = None) -> dict:
     """Run one chat turn and save it. Raises HTTPException for the user to see.
     A turn the user stops (chat_stops) ends at its next step and is not saved."""
     stop = chat_stops[username]
@@ -330,6 +340,7 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
                 user = store.read()["users"][username]
             except plaid.PlaidError:
                 pass   # answer from what is on file; the prompt says it is partial
+        user["chat"] = conversation(user, username, session)   # what the model reads as the chat so far
         try:
             result = agent.respond(user, message, model, report)
             if stop.is_set():   # pressed while the last model call was out
@@ -341,11 +352,11 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
         result["checks"] = removal + result.get("checks", [])
         with store.edit() as db:
             saved = db["users"][username]
-            saved["chat"] += [
+            conversation(saved, username, session).extend([
                 {"role": "user", "content": message, "at": now()},
                 {"role": "assistant", "content": result["reply"], "tools": result["tools"],
                  "model": result["model"], "memories": result.get("memories", []),
-                 "checks": result["checks"], "charts": result.get("charts", []), "at": now()}]
+                 "checks": result["checks"], "charts": result.get("charts", []), "at": now()}])
             saved["memory"] = user.get("memory", [])   # what remember and forget changed
             if "plans" in user:
                 saved["plans"] = user["plans"]          # what set_budget and set_goal changed
@@ -353,12 +364,13 @@ def answer(username: str, message: str, model: str, on_event=None) -> dict:
 
 
 @app.post("/api/chat")
-def chat(body: Message, username: str = Depends(current_user)) -> dict:
-    return answer(username, *checked_message(body))
+def chat(body: Message, username: str = Depends(current_user), session: str | None = Cookie(default=None)) -> dict:
+    return answer(username, *checked_message(body), session=session)
 
 
 @app.post("/api/chat/stream")
-def chat_stream(body: Message, username: str = Depends(current_user)) -> StreamingResponse:
+def chat_stream(body: Message, username: str = Depends(current_user),
+                session: str | None = Cookie(default=None)) -> StreamingResponse:
     """The same turn as /api/chat, sent as it happens: one JSON object per
     line, a {"type": "tool"} for each lookup, then {"type": "done"} with the
     reply, or {"type": "error"}."""
@@ -369,7 +381,7 @@ def chat_stream(body: Message, username: str = Depends(current_user)) -> Streami
 
     def work():
         try:
-            events.put({"type": "done", **answer(username, message, model, events.put)})
+            events.put({"type": "done", **answer(username, message, model, events.put, session)})
         except HTTPException as error:
             events.put({"type": "error", "detail": error.detail})
         except Exception as error:   # never leave the page waiting
@@ -712,7 +724,8 @@ def recommend_plans(body: ModelChoice, username: str = Depends(current_user)) ->
 
 
 @app.post("/api/report/accept")
-def accept_plans(body: ReportPicks, username: str = Depends(current_user)) -> dict:
+def accept_plans(body: ReportPicks, username: str = Depends(current_user),
+                 session: str | None = Cookie(default=None)) -> dict:
     """Save the plans the user picked and close the report. An empty list is
     how the page says the report was skipped: it is still marked as seen."""
     saved = store.read()["users"][username]
@@ -731,6 +744,8 @@ def accept_plans(body: ReportPicks, username: str = Depends(current_user)) -> di
             elif s["kind"] == "goal":
                 planning.set_goal(user, s["name"], s["target"], s["deadline"])
         user["report"] = {"seen_at": now(), "accepted": list(body.ids)}
+        if username == demo.NAME:
+            demo.see(user, session)
     return {**dashboard(username), "question": report.first_question(picked)}
 
 

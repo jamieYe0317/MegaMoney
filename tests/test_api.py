@@ -61,6 +61,20 @@ def test_every_demo_login_starts_at_the_opening_report(client):
     assert client.get("/api/me").json()["report_seen"] is False
 
 
+def test_a_new_demo_login_does_not_send_another_visitor_back_to_the_report(client):
+    """The demo account is shared, so reloading the chat must not land on the report
+    because someone else has logged in since."""
+    demo_login = {"username": "", "password": ""}
+    client.post("/api/login", json=demo_login)
+    client.post("/api/report/accept", json={"ids": []})
+    other = TestClient(server.app)
+    other.post("/api/login", json=demo_login)
+    assert other.get("/api/me").json()["report_seen"] is False   # the newcomer starts at the report
+    assert client.get("/api/me").json()["report_seen"] is True   # the first stays in the chat
+    other.post("/api/report/accept", json={"ids": []})
+    assert client.get("/api/me").json()["report_seen"] is True and other.get("/api/me").json()["report_seen"] is True
+
+
 def test_every_demo_login_forgets_the_last_visitors_email_alerts(client):
     """The demo account is shared: the next visitor must not see the address or send mail to it."""
     client.post("/api/login", json={"username": "", "password": ""})
@@ -311,6 +325,27 @@ def test_rewind_deletes_the_question_and_everything_after_it(client, monkeypatch
     left = client.post("/api/chat/rewind", json={"index": 2, "question": "second"}).json()
     assert [m["content"] for m in left] == ["first", "ok"]
     assert client.get("/api/chat").json() == left
+
+
+def test_a_demo_chat_is_never_saved_and_every_login_begins_empty(client, monkeypatch):
+    """The demo account is shared: a saved chat would be the next visitor's to read."""
+    monkeypatch.setattr(agent, "respond", lambda user, *args: {
+        "reply": f"turn {len(user['chat']) // 2 + 1}", "tools": [], "model": "x"})
+    demo_login = {"username": "", "password": ""}
+    client.post("/api/login", json=demo_login)
+    for question in ("first", "second"):
+        assert client.post("/api/chat", json={"message": question}).status_code == 200
+    # The visit keeps its own conversation (a reload shows it, the model reads it) ...
+    assert [m["content"] for m in client.get("/api/chat").json()] == ["first", "turn 1", "second", "turn 2"]
+    # ... but nothing of it is in the database, and another visitor does not see it.
+    assert store.read()["users"][demo.NAME]["chat"] == []
+    other = TestClient(server.app)
+    other.post("/api/login", json=demo_login)
+    assert other.get("/api/chat").json() == []
+    left = client.post("/api/chat/rewind", json={"index": 2, "question": "second"}).json()
+    assert [m["content"] for m in left] == ["first", "turn 1"]
+    client.post("/api/login", json=demo_login)
+    assert client.get("/api/chat").json() == []
 
 
 def test_the_demo_account_is_a_full_year_with_the_cases_the_app_looks_for(client, today):
