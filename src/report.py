@@ -360,8 +360,8 @@ def _goal_savings(user: dict, start: str, end: str) -> dict | None:
 
 
 def _ask_about_fees(user: dict, start: str, end: str) -> dict | None:
-    """Not a plan: fees are recovered by asking the bank, so this suggestion
-    opens the chat on them instead of saving a record."""
+    """Not a plan: fees are recovered by asking the bank, so picking this
+    suggestion asks the chat about them instead of saving a record."""
     leaks = ledger.find_leaks(user, start, end)
     total = round(leaks["bank_fees"]["total"] + leaks["possible_duplicate_charges"]["total"], 2)
     if total < MIN_FIGURE:
@@ -399,18 +399,10 @@ def report(user: dict) -> dict:
                          "months": round(_months_covered(start, end), 1) if start else 0}}
 
 
-def first_question(accepted: list[dict]) -> str:
-    """What to put in the chat box when the report closes, so the first turn
-    carries on from what the user just chose rather than starting cold."""
-    for s in accepted:
-        if s["kind"] == "question":
-            return s["question"]
-    for s in accepted:
-        if s["kind"] == "budget":
-            return f"How am I doing on my {s['name']} budget this month?"
-        if s["kind"] == "goal":
-            return f"What would I have to change to hit my {s['name']} goal?"
-    return "Of everything in that report, what should I deal with first?"
+def chosen_question(accepted: list[dict]) -> str:
+    """The question the user picked to start the chat with, or "" if they picked
+    none. Nothing is ever written into the chat box for them."""
+    return next((s["question"] for s in accepted if s["kind"] == "question"), "")
 
 
 # ---- Ranking: the one model call in the flow -------------------------------------

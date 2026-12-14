@@ -209,9 +209,9 @@ const Report = (() => {
       const done = await api('/api/report/accept', {ids: [...chosen]});
       showDashboard(done);
       close();
-      $('question').value = done.question || '';
-      $('question').dispatchEvent(new Event('input'));
       $('question').focus();
+      // The chat box is left empty. A picked "Ask MegaMoney" suggestion is asked.
+      if (done.question) ask(done.question);
       if (chosen.size) notice('Saved. They are in the overview on the right.', true);
     });
   }

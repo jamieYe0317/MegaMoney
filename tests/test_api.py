@@ -233,7 +233,7 @@ def test_accepting_a_suggestion_saves_a_real_plan_and_closes_the_report(client, 
     after = client.post("/api/report/accept", json={"ids": [budget["id"]]}).json()
     assert [b["name"] for b in after["budgets"]] == [budget["name"]]
     assert after["budgets"][0]["limit"] == budget["limit"]
-    assert budget["name"] in after["question"]
+    assert after["question"] == ""   # a budget is saved, and nothing is put in the chat box
     assert client.get("/api/me").json()["report_seen"] is True
 
 
@@ -241,7 +241,7 @@ def test_skipping_the_report_saves_nothing_but_still_closes_it(client, today):
     link_bank(today)
     after = client.post("/api/report/accept", json={"ids": []}).json()
     assert after["budgets"] == [] and after["goals"] == []
-    assert after["question"].endswith("?")
+    assert after["question"] == ""
     assert client.get("/api/me").json()["report_seen"] is True
 
 

@@ -746,7 +746,7 @@ def accept_plans(body: ReportPicks, username: str = Depends(current_user),
         user["report"] = {"seen_at": now(), "accepted": list(body.ids)}
         if username == demo.NAME:
             demo.see(user, session)
-    return {**dashboard(username), "question": report.first_question(picked)}
+    return {**dashboard(username), "question": report.chosen_question(picked)}
 
 
 FRESH = {"Cache-Control": "no-cache"}
