@@ -7,56 +7,55 @@
 .report-shell { flex: 1; min-height: 0; display: flex; }
 
 /* ---- The rail: the whole contents, stated up front ------------------------ */
-.report-rail { width: 288px; flex: none; border-right: 1px solid var(--line); background: var(--paper);
-               padding: 28px 24px; display: flex; flex-direction: column; gap: 22px; overflow-y: auto; }
-.rail-kicker { font-size: var(--step--2); text-transform: uppercase; letter-spacing: .14em;
-               color: var(--muted); }
-.rail-title { font: 600 var(--step-2)/1.15 var(--serif); letter-spacing: -.015em; margin: 6px 0 0; }
-.rail-meta { margin: 8px 0 0; font-size: var(--step--1); color: var(--muted);
+/* It stands where the chat's sidebar will, and is drawn like it: flat grey, no
+   rules between rows, a soft highlight under the pointer and the current step. */
+.report-rail { --soft: #f9f9f9; width: 320px; flex: none; background: var(--soft);
+               padding: 20px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; }
+.rail-kicker { font-size: var(--step--1); color: var(--faint); }
+.rail-title { font: 600 var(--step-1)/1.3 var(--sans); letter-spacing: -.01em; margin: 4px 0 0; }
+.rail-meta { margin: 6px 0 0; font-size: var(--step--1); color: var(--muted);
              font-variant-numeric: var(--figures); }
-.rail-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rail-steps li { position: relative; }
-/* The thread down the left: it joins the steps into one document. */
-.rail-steps li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 26px;
-                                         bottom: -2px; width: 1px; background: var(--rule); }
-.rail-steps button { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left;
-                     background: none; border: 0; padding: 4px 6px 12px 0; color: var(--muted);
-                     font-size: var(--step--1); line-height: 1.35;
-                     transition: color var(--dur-1) var(--ease); }
-.rail-steps button:hover { color: var(--ink); }
-.rail-steps .n { flex: none; width: 23px; height: 23px; border-radius: 50%; display: grid;
-                 place-items: center; font-size: var(--step--2); font-variant-numeric: var(--figures);
-                 background: var(--soft); border: 1px solid var(--rule); color: var(--muted);
-                 position: relative; z-index: 1; transition: all var(--dur-2) var(--ease); }
+.rail-steps { list-style: none; margin: 0 -10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rail-steps button { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;
+                     background: none; border: 0; border-radius: var(--r-md); padding: 7px 10px;
+                     color: var(--muted); font-size: 14px; line-height: 22px;
+                     transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+.rail-steps button:hover { background: var(--hover); color: var(--ink); }
+.rail-steps .n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid;
+                 place-items: center; font-size: var(--step--2); line-height: 1;
+                 font-variant-numeric: var(--figures);
+                 background: var(--paper); border: 1px solid var(--rule); color: var(--muted);
+                 transition: all var(--dur-2) var(--ease); }
 .rail-steps .done .n { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rail-steps .done .n::before { content: "✓"; font-size: 11px; }
 .rail-steps .done .n span { display: none; }
-.rail-steps [aria-current="step"] { color: var(--ink); font-weight: 600; }
+.rail-steps [aria-current="step"] { color: var(--ink); background: var(--paper-3); }
 .rail-steps [aria-current="step"] .n { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rail-note { margin: auto 0 0; font-size: var(--step--2); color: var(--amber); background: var(--amber-bg);
              border-radius: var(--r-sm); padding: 8px 10px; }
 
 /* ---- The stage: one card at a time ----------------------------------------- */
-/* The card is the point of the redesign: a finding is a bounded thing with an
-   edge, laid on the page, rather than text running off into the window. */
-.report-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--soft); }
-.report-top { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-              padding: 20px 28px 0; font-size: var(--step--1); color: var(--muted); }
-.report-count { font-variant-numeric: var(--figures); letter-spacing: .04em; }
-.report-stage { flex: 1; overflow-y: auto; padding: 20px 28px 32px;
+/* A finding is a bounded thing with an edge, rather than text running off into
+   the window. The edge is the one the chat puts round a chart: a hairline on the
+   white page, in the chat's own column width, with no shadow. */
+.report-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--paper); }
+.report-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none;
+              height: 56px; padding: 0 16px; font-size: var(--step--1); color: var(--muted); }
+.report-count { font-variant-numeric: var(--figures); }
+.report-stage { flex: 1; overflow-y: auto; padding: 8px 16px 24px;
                 display: flex; align-items: flex-start; justify-content: center; }
 .report-stage:focus { outline: none; }
-.step-card { width: 100%; max-width: 680px; background: var(--paper); border: 1px solid var(--line);
-             border-radius: var(--r-xl); box-shadow: var(--shadow-2); padding: 40px 44px 36px;
+.step-card { width: 100%; max-width: 768px; background: var(--paper); border: 1px solid var(--line);
+             border-radius: var(--r-xl); padding: 36px 40px 32px;
              animation: deal var(--dur-3) var(--ease) backwards; }
 /* One movement for the whole card, not one per line: the card arrives, and
    then it is still. Reduced motion leaves the fade. */
 @keyframes deal { from { opacity: 0; transform: translateY(10px); } }
 
-.step-title { font: 400 var(--step-2)/1.2 var(--serif); letter-spacing: -.016em; margin: 0 0 22px;
+.step-title { font: 400 var(--step-2)/1.25 var(--sans); letter-spacing: -.01em; margin: 0 0 20px;
               color: var(--ink); }
-.step-figure { font: 600 clamp(var(--step-3), 5.6vw, var(--step-5))/1 var(--serif);
-               font-variant-numeric: var(--figures); letter-spacing: -.032em; margin: 0;
+.step-figure { font: 600 clamp(var(--step-3), 5vw, 48px)/1.05 var(--sans);
+               font-variant-numeric: var(--figures); letter-spacing: -.03em; margin: 0;
                color: var(--ink); }
 .step-figure.watch { color: var(--amber); }
 .step-figure.good { color: var(--green); }
@@ -67,11 +66,11 @@
 .step-chart .viz { max-width: none; border: 0; padding: 0; }
 
 /* ---- A second figure, riding along with the first -------------------------- */
-.step-aside { margin: 26px -44px -36px; padding: 22px 44px 26px; background: var(--soft);
+.step-aside { margin: 26px -40px -32px; padding: 22px 40px 26px; background: var(--soft);
               border-top: 1px solid var(--line); border-radius: 0 0 var(--r-xl) var(--r-xl); }
 .aside-title { font: 600 var(--step-0)/1.3 var(--sans); margin: 0; color: var(--ink); }
 .aside-line { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 0; flex-wrap: wrap; }
-.aside-figure { font: 600 var(--step-2)/1 var(--serif); font-variant-numeric: var(--figures);
+.aside-figure { font: 600 var(--step-2)/1 var(--sans); font-variant-numeric: var(--figures);
                 letter-spacing: -.02em; }
 .aside-figure.watch { color: var(--amber); }
 .aside-figure.good { color: var(--green); }
@@ -89,8 +88,7 @@
 
 /* ---- The rows behind the figure ------------------------------------------- */
 .evidence { margin: 26px 0 0; }
-.evidence-label { font-size: var(--step--2); text-transform: uppercase; letter-spacing: .1em;
-                  color: var(--faint); margin: 0; }
+.evidence-label { font-size: var(--step--1); color: var(--faint); margin: 0; }
 .evidence table { width: 100%; max-width: 540px; border-collapse: collapse; margin-top: 4px;
                   font-size: var(--step--1); font-variant-numeric: var(--figures); }
 .evidence td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: baseline; }
@@ -103,11 +101,10 @@
 .plans { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .plan-card { width: 100%; text-align: left; display: flex; gap: 14px; align-items: flex-start;
              background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg);
-             padding: 16px 18px; box-shadow: var(--shadow-1);
-             transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease),
-                         background var(--dur-2) var(--ease); }
-.plan-card:hover { border-color: var(--rule); box-shadow: var(--shadow-2); }
-.plan-card[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); box-shadow: var(--shadow-2); }
+             padding: 16px 18px;
+             transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease); }
+.plan-card:hover { background: var(--soft); }
+.plan-card[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); }
 .plan-card .tick { flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: var(--r-xs);
                    border: 1px solid var(--rule); display: grid; place-items: center; font-size: 12px;
                    color: transparent; background: var(--paper); }
@@ -115,7 +112,7 @@
 .plan-card .body { min-width: 0; flex: 1; }
 .plan-card .head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
 .plan-card .name { font-size: var(--step-0); font-weight: 600; color: var(--ink); }
-.plan-card .figure { font: 600 var(--step-1)/1 var(--serif); font-variant-numeric: var(--figures); text-align: right;
+.plan-card .figure { font: 600 var(--step-1)/1 var(--sans); font-variant-numeric: var(--figures); text-align: right;
                      white-space: nowrap; }
 .plan-card .figure small { display: block; font: 400 var(--step--2)/1.4 var(--sans); color: var(--faint);
                            text-align: right; margin-top: 3px; }
@@ -127,11 +124,12 @@
 .plans-note { margin: 18px 0 0; font-size: var(--step--1); color: var(--faint); }
 /* The order can change once the ranking lands, so the cards move rather than
    being redrawn under the reader's eyes. */
-.plan-card { transition-property: border-color, box-shadow, background, transform; }
+.plan-card { transition-property: border-color, background, transform; }
 
 /* ---- Navigation -------------------------------------------------------------- */
-.report-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-              border-top: 1px solid var(--line); padding: 14px 28px; background: var(--paper); }
+/* Back and Next keep to the card's column, as the chat's box keeps to its own. */
+.report-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none;
+              width: 100%; max-width: 800px; align-self: center; padding: 10px 16px 16px; }
 .report-nav .primary { min-width: 140px; }
 .report-nav .secondary:disabled { opacity: .35; }
 
@@ -144,11 +142,10 @@
 
 @media (max-width: 860px) {
   .report-rail { display: none; }
-  .report-stage { padding: 14px 16px 22px; }
+  .report-stage { padding: 4px 12px 20px; }
   .step-card { padding: 28px 24px 26px; border-radius: var(--r-lg); }
   .step-aside { margin: 22px -24px -26px; padding: 20px 24px 22px;
                 border-radius: 0 0 var(--r-lg) var(--r-lg); }
   .step-title { margin-bottom: 18px; }
-  .report-nav { padding: 12px 18px; }
-  .report-top { padding: 14px 18px 0; }
+  .report-nav { padding: 10px 12px 12px; }
 }
