@@ -281,6 +281,20 @@ def tool_call_text(reply: str) -> bool:
     return bool(TOOL_CALL_TEXT.search(reply))
 
 
+# The bank's category codes (FOOD_AND_DRINK_COFFEE). The model needs them for
+# its tools, but the user should only ever see plain words.
+_CODE = r"`?[A-Z]+(?:_[A-Z]+)+`?"
+CODE_IN_BRACKETS = re.compile(rf"[ \t]*\(\s*{_CODE}(?:\s*[,/]\s*{_CODE})*\s*\)")
+CODE = re.compile(_CODE)
+
+
+def plain_categories(reply: str) -> str:
+    """Drop category codes in brackets after a plain name, and spell out any
+    other code in words: FOOD_AND_DRINK_COFFEE becomes "food and drink coffee"."""
+    reply = CODE_IN_BRACKETS.sub("", reply)
+    return CODE.sub(lambda m: m.group().strip("`").replace("_", " ").lower(), reply)
+
+
 def too_short(reply: str) -> bool:
     """A reply too short to answer anything: a model glitch, not an answer."""
     return len(re.findall(r"\w+", reply)) < 2

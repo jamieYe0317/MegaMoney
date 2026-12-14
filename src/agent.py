@@ -469,6 +469,8 @@ def respond(user: dict, message: str, model_id: str, on_event=None) -> dict:
                   if n else "No amounts to check")
         break
 
+    reply = guardrails.plain_categories(reply)   # no FOOD_AND_DRINK_COFFEE codes on screen
+
     # 5. Layout and illustration: the marks the model left say where the pictures go.
     # A chart the model drew itself takes the marks in order; otherwise what the
     # answer is about is drawn at them.

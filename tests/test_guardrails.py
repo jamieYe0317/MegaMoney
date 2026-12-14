@@ -122,3 +122,20 @@ def test_tool_calls_written_as_text_are_recognised():
     for fine in ("Your last Starbucks charge was $6.45.", "I'd invoke your bank's fee waiver.",
                  'The merchant line says "TOOL CALL CENTER".', "A | B | C table-like line"):
         assert not guardrails.tool_call_text(fine), fine
+
+
+def test_plain_categories_drops_codes_in_brackets():
+    reply = ("- Restaurants (FOOD_AND_DRINK_RESTAURANT)\n"
+             "- Rides / Taxis (`TRANSPORTATION_TAXIS_AND_RIDE_SHARES`)\n"
+             "- Coffee (FOOD_AND_DRINK_COFFEE, FOOD_AND_DRINK_FAST_FOOD)")
+    assert g.plain_categories(reply) == "- Restaurants\n- Rides / Taxis\n- Coffee"
+
+
+def test_plain_categories_spells_out_bare_codes():
+    assert (g.plain_categories("Most went to GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES.")
+            == "Most went to general merchandise clothing and accessories.")
+
+
+def test_plain_categories_leaves_normal_text_alone():
+    reply = "You spent **$1,469.02** at H&M and ASOS (online).\n\n[chart: spending_summary]"
+    assert g.plain_categories(reply) == reply
