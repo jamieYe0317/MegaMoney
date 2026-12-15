@@ -258,13 +258,9 @@ def test_no_api_key_means_no_call_at_all(user, monkeypatch, offered):
 # ---- The question the report hands to the chat --------------------------------------
 
 def test_a_chosen_question_becomes_the_first_message(offered):
-    assert report.first_question([offered["ask-recoverable"]]) == offered["ask-recoverable"]["question"]
+    assert report.chosen_question([offered["ask-recoverable"]]) == offered["ask-recoverable"]["question"]
 
 
-def test_a_chosen_budget_becomes_a_question_about_that_budget(offered):
-    assert report.first_question([offered["budget-habit"]]) == \
-        f"How am I doing on my {offered['budget-habit']['name']} budget this month?"
-
-
-def test_skipping_everything_still_opens_with_something_to_ask():
-    assert report.first_question([]).endswith("?")
+def test_only_a_chosen_question_is_handed_to_the_chat(offered):
+    assert report.chosen_question([offered["budget-habit"]]) == ""
+    assert report.chosen_question([]) == ""
