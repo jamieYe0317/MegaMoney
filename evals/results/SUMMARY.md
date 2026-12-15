@@ -3,7 +3,23 @@
 Everything the design document cites, and the run it came from. Written
 2026-12-06. Model: `gemini:gemini-3.5-flash-lite`, Gemini's free tier.
 
-## The runs
+## The final run
+
+| What | Result | Run |
+|---|---|---|
+| Live eval, 64 questions, final build (`main` at `6230053`, 2026-12-14) | 59/64 (92%), 0 errors, 5.1 s per answer, right tool 95% | `20261214-200715-HEAD-6230053-deepseek_deepseek-flash-final.json` |
+| Guardrail harness | 5/5 | `python evals/harness.py` |
+| Offline tests | 324 passed | `python -m pytest tests` |
+| Scorer self-test | 64/64 | `python evals/run.py --self-test` |
+
+Model: `deepseek:deepseek-flash`, the app's default since the Gemini credits ran out.
+The five failures: `bank_fees` and `hm_refund` are the grader being stricter than the
+answer (fees shown in a chart, "no H&M refund on file" not matched); `digest` and
+`habits_found` left out a fact the case wants (shorter answers); `subscriptions`
+listed KFC. See the design document, "What still fails, and why".
+
+## The Gemini runs (2026-12-06)
+
 
 | What | Result | Run |
 |---|---|---|

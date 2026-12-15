@@ -6,7 +6,7 @@ The first thing you see after connecting is an opening report: five cards, read 
 own pace, covering what came in against what went out, where it went, what repeats every
 month and what your costliest habit is, each with a few of the charges behind it. It ends
 with budgets and goals worked out from those figures; picking one saves a real budget or
-goal and opens the chat with the first question already typed. Every figure in the report
+goal; the "Ask MegaMoney" plan sends its question as the first chat message. Every figure in the report
 is computed in `src/report.py` from the same tools the agent calls. The model is asked one
 thing only, in the background, and can be skipped entirely: which of the plans to put
 first, and a sentence on why. Anything it writes is checked against the figures it was
@@ -25,8 +25,8 @@ Copy `.env.example` to `.env` and fill in:
 - `PLAID_CLIENT_ID`, plus `PLAID_SANDBOX_SECRET` and/or `PLAID_PRODUCTION_SECRET`, from
   <https://dashboard.plaid.com/developers/keys>
 - `PLAID_ENV`: `sandbox` for fake banks, `production` for real ones
-- at least one model key: `GEMINI_API_KEY` (free tier, <https://aistudio.google.com/apikey>),
-  `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `DEEPSEEK_API_KEY`
+- at least one model key: `DEEPSEEK_API_KEY` (the default, <https://platform.deepseek.com/api_keys>),
+  `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`
 - optional: the `SMTP_…` settings, to send email alerts (without them, alerts are only
   listed in Settings). `.env.example` explains each one.
 
@@ -43,6 +43,10 @@ In Sandbox, pick any bank and sign in with `user_good` / `pass_good`.
 
 To look around without a bank, press **Log in** with the username and password left empty:
 that opens the demo account, which holds sample data (a made-up year of a New York college student, `src/demo_data.py`) and needs no Plaid keys.
+Each demo login starts fresh: its chat is kept in memory for that login only and never saved.
+
+For a heavier spender, register any account and load "Jordan", a made-up year of chaotic
+spending, into it: `python evals/persona.py <username>`. Do not press Sync on that account.
 
 Accounts, bank links and chats are saved in `data/db.json`, so they survive a restart.
 Stop with `docker compose down`.
@@ -62,17 +66,17 @@ the same way. Add `--reload` while working on it.
 
 ## Which model to pick
 
-`gemini-3.5-flash-lite` is the default and the one all the numbers below come from.
-It is on Gemini's free tier, so the whole project runs without paying for anything,
-and it is fast enough that a question with two or three tool calls comes back in a
-few seconds. The agent does not depend on any one provider: the loop in
+`deepseek-flash` is the default: the first model in the picker when `DEEPSEEK_API_KEY`
+is set. A full eval run costs a few cents and a two- or three-tool answer comes back in
+a few seconds. Most of the project was built on `gemini-3.5-flash-lite` on Gemini's free
+tier, and its results are kept in `evals/results/`; we moved to DeepSeek when the Gemini
+credits ran out. The agent does not depend on any one provider: the loop in
 `src/agent.py` is the same for all of them, and each provider is one small module in
-`src/llm/`. If you have an OpenAI, Anthropic or DeepSeek key, those models appear in
-the picker and work the same way, a little more accurate and a lot slower to answer.
+`src/llm/`. Any key you add puts that provider's models in the picker.
 
-The free tier's rate limit is the thing to plan around. A full eval run uses about 60
-model calls and will be throttled partway through; the runner waits it out rather
-than failing (see below), but it takes longer than the question count suggests.
+On Gemini's free tier, plan around the rate limit: a full eval run uses about 70 model
+calls and will be throttled partway through. The runner waits it out rather than
+failing, but it takes longer than the question count suggests.
 
 ## Tests and evals
 
@@ -80,7 +84,7 @@ than failing (see below), but it takes longer than the question count suggests.
 pip install -r requirements-dev.txt
 ```
 
-**Offline tests** (`tests/`, no API key, about 3 seconds): the ledger tools, memory
+**Offline tests** (`tests/`, no API key, about 10 seconds): the ledger tools, memory
 (corrections, retrieval, limits), every guardrail (with fair questions that must pass),
 the agent loop driven by a scripted fake model (tool checks, the amount and date checks
 and their retry, the tool-call limit, termination), and the API (streaming, the panel,
@@ -102,7 +106,7 @@ from the frozen fixture without `src/ledger.py`, so a bug in our own arithmetic 
 a case rather than hiding in it.
 
 ```bash
-python evals/run.py --model gemini:gemini-3.5-flash-lite
+python evals/run.py --model deepseek:deepseek-flash
 python evals/run.py --list                      # the questions and expected answers
 python evals/run.py --self-test                 # check the scorer, no key needed
 python evals/compare.py --latest 2              # two runs side by side

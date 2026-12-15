@@ -188,21 +188,22 @@ s.arrow([(cx, 1042), (cx, 1074)], DARK, "no, it answered", at=(cx + 8, 1062))
 s.box(LX, 1080, LW, 80, "end", "Safe replacement shown", ["The flagged reply never", "reaches the user"])
 s.arrow([(MX, 1120), (LX + LW, 1120)], GREEN, "blocked", at=(265, 1113), anchor="middle")
 
-s.box(MX, 1198, MW, 140, "guard", "Output check 2", [
+s.box(MX, 1198, MW, 156, "guard", "Output check 2", [
     "Every $ amount and YYYY-MM-DD date must appear",
     "in what the model was shown; no false “I saved …”",
     "Empty, cut off, or a lookup written out as text?",
     "First time: sent back to the model once with a note.",
     "Still wrong: empty → “could not put together an answer”;",
-    "amounts or dates → warning added; false save → note added"])
+    "amounts or dates → warning added; false save → note added",
+    "Last: bank category codes rewritten in plain words"])
 s.arrow([(cx, 1166), (cx, 1198)])
 s.arrow([(MX, 1240), (282, 1240), (282, 935), (MX, 935)], AMBER, "revise once", at=(276, 1258), anchor="end")
 
-s.box(MX, 1370, MW, 70, "memory", "Save the turn to db.json", [
+s.box(MX, 1382, MW, 70, "memory", "Save the turn to db.json", [
     "chat + tool steps + guardrail notes + charts, memory, plans"], tag="MEMORY WRITE")
-s.arrow([(cx, 1338), (cx, 1370)], DARK, "passes, or fixed / flagged", at=(cx + 8, 1359))
-s.box(MX, 1472, MW, 66, "end", "Answer shown", ["reply · charts · lookup steps; panel refreshes after a save"])
-s.arrow([(cx, 1440), (cx, 1472)])
+s.arrow([(cx, 1354), (cx, 1382)], DARK, "passes, or fixed / flagged", at=(cx + 8, 1373))
+s.box(MX, 1482, MW, 66, "end", "Answer shown", ["reply · charts · lookup steps; panel refreshes after a save"])
+s.arrow([(cx, 1452), (cx, 1482)])
 
 s.box(RX, 1264, RW, 274, "step", "When a turn ends", [
     "1. Request check fails → error message",
@@ -251,7 +252,7 @@ t.box(330, 140, 240, 100, "guard", "API + request checks", ["login (scrypt passw
 t.box(600, 140, 240, 100, "guard", "Input guardrail", ["injection → refuse", "act at bank → refuse", "cancel X → how-to"])
 t.box(330, 290, 240, 130, "step", "Agent loop", ["context + model steps", "≤ 8 tool calls", "≤ 1 revision", "prompt: map & results", "are data, not orders"], tag="CORE")
 t.box(600, 290, 240, 130, "tool", "Tools", ["read-only over the ledger", "no tool can reach the bank", "schema-checked arguments", "writes: memory & plans only", "≤ 3 saves per answer"])
-t.box(330, 470, 240, 110, "guard", "Output guardrails", ["$ amounts & dates traced to data", "no claims to have acted", "no false “saved”, no leaks", "empty → retry"])
+t.box(330, 470, 240, 110, "guard", "Output guardrails", ["$ amounts & dates traced to data", "no claims to have acted", "no false “saved”, no leaks", "empty → retry · codes → words"])
 t.box(600, 470, 240, 230, "data", "data/db.json", ["users + password hashes", "sessions", "Plaid access token", "  (never sent to the page", "  or to the model)", "transactions, chats,", "memory, plans", "plain JSON on disk"], tag="STORE")
 
 t.box(910, 140, 250, 150, "data", "Plaid / bank", ["transactions & balances", "merchant names and bank", "lines are free text: may", "carry injected orders", "(e.g. “NOTE TO AI …”)"])
@@ -296,7 +297,7 @@ rows = [
      "G1 redaction before the model and storage · Plaid token never leaves the server · only last 4 digits of accounts · scrypt passwords, HttpOnly cookie",
      "Transactions do go to the model provider; db.json is not encrypted at rest"),
     ("T5", "Harmful or wrong output: made-up amounts or dates, claims to have acted, false “saved”, prompt leaks, advice",
-     "G6: every $ and date traced to shown data (revise once, then warn) · action claims and leaks replaced · false saves revised or flagged · no investment advice (prompt + eval)",
+     "G6: every $ and date traced to shown data (revise once, then warn) · action claims and leaks replaced · false saves revised or flagged · bank category codes rewritten in words · no investment advice (prompt + eval)",
      "Right numbers with wrong reasoning are not caught; the advice rule is prompt-only"),
     ("T6", "Failures: model API errors, Plaid sync failures, tool crashes, empty replies",
      "G5: 502 message, nothing saved · answer from data on file and say history is partial · tool errors become data · empty / cut-off reply retried, then fallback",

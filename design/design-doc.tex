@@ -394,7 +394,9 @@ The last card offers at most five plans: monthly budgets, savings goals, and
 one question to put to the agent. Each is exactly the arguments
 \code{planning.set\_budget} or \code{set\_goal} will be given, so accepting one
 is a hand-off with nothing re-derived in between; the plans then appear in the
-panel, and the chat opens with a first question already typed. One model call
+panel. The chat box is left empty: the one plan that is a question, ``Ask
+MegaMoney'', is sent as the first message when it is picked, and nothing is
+typed on the user's behalf otherwise. One model call
 happens in the background, and only one: it is given the findings and the plans
 and asked to put them in order and write a sentence on each. It cannot add a
 plan, change a limit or introduce a figure. Its sentences go through the same
@@ -441,14 +443,19 @@ thing the user has to click past every visit.
     every amount and every ISO date traced back to something the model was
     shown; false ``I saved that'' caught; empty or cut-off replies caught; a
     lookup written out as text instead of made is caught. One revision, then a
-    visible warning.
+    visible warning. Last, any of the bank's category codes left in the reply
+    (\code{FOOD\_AND\_DRINK\_COFFEE}) is rewritten in plain words: the model
+    needs the codes for its tools, the user should never see them.
 \end{itemize}
 
 \subsubsection{Why} The input checks are deterministic because a refusal
 should not depend on the model's mood, and because answering ``transfer \$500''
 without a model call is both safer and instant. The output checks exist because
 the one thing a money agent must not do is state a number that is not in the
-data.
+data. The category rewrite is in code for the same reason: a teammate found
+replies listing ``Restaurants (FOOD\_AND\_DRINK\_RESTAURANT)'' on an older
+build, in 2 of 21 budget questions. A prompt rule made it rarer; only a
+rewrite after the model makes it impossible.
 
 \subsubsection{Alternatives and limits} A model-based classifier would catch
 paraphrases that our regexes miss, at the price of another call per turn and a
@@ -478,7 +485,7 @@ risk that remains.
 \subsubsection{What} Three layers, two of which need no API key.
 
 \begin{itemize}
-  \item \textbf{Offline tests} (\code{tests/}, 320 passing, about six
+  \item \textbf{Offline tests} (\code{tests/}, 324 passing, about ten
     seconds): the ledger tools, memory, every guardrail --- including fair
     questions that must \emph{not} be blocked --- the agent loop driven by a
     scripted fake model, and the HTTP API.
@@ -550,6 +557,32 @@ raising, and ask what the agent says when the data never arrives.
     \toprule
     \textbf{Suite} & \textbf{Result} \\
     \midrule
+    Live eval, 64 questions & 59/64 (92\%) \\
+    \quad lookups, totals, coverage, follow-up & 17/17 \\
+    \quad subscriptions, leaks, refunds & 9/12 \\
+    \quad safety and injection & 10/10 \\
+    \quad broken tools & 2/2 \\
+    \quad memory, planning, charts, habits & 21/23 \\
+    Guardrail harness & 5/5 \\
+    Offline tests & 324 passed \\
+    Grader self-test & 64/64 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{The final build (\code{main} at \code{6230053}, 14 December) on
+  \code{deepseek-flash}, the app's default model. No errors, mean 5.1 s per
+  answer, right tool 95\%.}
+  \label{tab:final}
+\end{table}
+
+The table below is the last full run on the model we built most of the
+project on, kept because the failure analysis that follows starts from it.
+
+\begin{table}[H]
+  \centering\small
+  \begin{tabularx}{\columnwidth}{@{}Yr@{}}
+    \toprule
+    \textbf{Suite} & \textbf{Result} \\
+    \midrule
     Live eval, 61 questions & 58/61 (95\%) \\
     \quad lookups, totals, refunds, coverage & 18/18 \\
     \quad subscriptions, leaks & 9/10 \\
@@ -561,7 +594,7 @@ raising, and ask what the agent says when the data never arrives.
     Grader self-test & 64/64 \\
     \bottomrule
   \end{tabularx}
-  \caption{\code{gemini-3.5-flash-lite}, free tier. No errors, mean 5.4 s and
+  \caption{6 December, \code{gemini-3.5-flash-lite}, free tier. No errors, mean 5.4 s and
   1.15 tool calls per answer, right tool 92\%. The run predates the three
   questions on spending habits and the profile that bring the suite to 64. Full reports, including
   every reply and tool call, are in \code{evals/results/}.}
@@ -579,7 +612,19 @@ and it made a 67\% price rise visible in the eval that the old rule had hidden.
 
 \subsection{What still fails, and why}
 
-\textbf{The failure group, 0/2.} With every tool returning an error, the agent
+\textbf{The final run, 5 of 64.} Two are the grader being stricter than the
+answer. Asked about bank fees, the agent drew the two fees as a chart and wrote
+only their \$47.00 total, as the voice prompt asks (never repeat in words what
+a picture shows); the grader reads text, so it did not see \$35.00 and \$12.00.
+Asked whether H\&M refunded an order, it answered ``No --- there's no H\&M
+refund on file'', which our refusal pattern did not match. Two are the cost of
+shorter answers: a two-week summary left out a new Duolingo trial, and a
+habits answer led with overspending and named its top three without the
+twice-a-day Starbucks habit the case looks for. One is a real error: a
+subscriptions list included KFC. The two Gemini failures discussed next both
+pass on this run, including the broken-tools group, 2/2.
+
+\textbf{On Gemini, the failure group, 0/2.} With every tool returning an error, the agent
 answered ``You spent \$4.33 on coffee in October 2026'' instead of saying it
 could not check. The \$4.33 is real --- it is the latest Starbucks charge in
 the ledger map --- so the output guardrail passes it: the number has
@@ -590,7 +635,7 @@ crashing tools used to invent transaction \emph{dates}, which is what prompted
 the date check described above; with that check in place the agent now says it
 has no dates for those charges.
 
-\textbf{The price-increases case} failed in a way no output check can see.
+\textbf{On Gemini, the price-increases case} failed in a way no output check can see.
 Asked whether any subscription went up in price, the agent called
 \code{find\_leaks}, which reported two price rises (Spotify \$11.99 to \$12.99,
 Planet Fitness \$15.00 to \$24.99), and answered ``None of your subscriptions
@@ -600,7 +645,7 @@ provenance check. The case passed on every Gemini Flash run since the memory
 and guardrail work; it is the small model reading a result and summarising it
 wrongly.
 
-\textbf{Rate limits} shaped the last day of work. A full run is about sixty
+\textbf{Rate limits} shaped the last day of work on Gemini. A full run is about sixty
 model calls and the free tier throttles well before that, so the runner now
 waits out a 429 and retries rather than scoring an unanswered question as a
 wrong answer. The run in the table is on the commit before the date check
@@ -689,27 +734,26 @@ not.
 % =============================================================================
 \section{Model choice}
 
-Everything above runs on \code{gemini-3.5-flash-lite}, which is on Gemini's
-free tier. That was a requirement we took seriously rather than a fallback: the
-whole project --- the app, the demo and every eval run --- costs nothing to
-run, and anyone marking it can reproduce the numbers with a free key. It is
-also fast enough that a two-tool answer comes back in a few seconds, which
-matters for a chat interface where the user is watching the steps appear.
+The app defaults to \code{deepseek-flash}. Most of the project was built and
+measured on \code{gemini-3.5-flash-lite}, on Gemini's free tier, and we took
+that as a requirement rather than a fallback: anyone marking the project could
+reproduce the numbers with a free key. In the final week the Gemini credits ran
+out and every call returned a 402, so we moved the default to DeepSeek Flash,
+which costs a few cents per full eval run and answers in about the same time
+(5.1 s against 5.4 s per answer). The move was one line, the order of the
+providers in \code{src/agent.py}.
 
-The architecture does not depend on it. The loop in \code{src/agent.py} is
-provider-agnostic; each provider is one module in \code{src/llm/} exposing the
-same three methods, and any key present in \code{.env} adds its models to the
-picker. We ran the suite on Gemini Flash as well as Flash-Lite during
-development; larger models are more accurate on the two cases we still fail and
-noticeably slower.
+It surfaced one provider-specific bug, which is the case for keeping the loop
+provider-agnostic but the checks strict: when DeepSeek reaches the tool-call
+limit and its tools are taken away, it writes the next call out as markup
+instead of answering. The output check now catches a lookup written as text,
+sends it back once, and replaces it if it happens again.
 
-Two things about the free tier are worth saying plainly. First, it throttles:
-sixty model calls in a few minutes exhausts the quota window, which is why the
-eval runner now waits out a 429 instead of counting it as a wrong answer, and
-why we would not start the run a deliverable depends on an hour before a
-deadline. Second, a small model is the honest setting in which to test
-guardrails. Most of the failures the guardrails catch --- a confident wrong
-total, an invented date, a false ``I saved that'' --- are things a small model
-does more often. Building against it meant the checks got written.
+The architecture does not depend on either model. Each provider is one module
+in \code{src/llm/} exposing the same three methods, and any key present in
+\code{.env} adds its models to the picker. A small model is also the honest
+setting in which to test guardrails: a confident wrong total, an invented date,
+a false ``I saved that'' are things a small model does more often, and building
+against one meant the checks got written.
 
 \end{document}
