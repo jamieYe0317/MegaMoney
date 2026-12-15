@@ -27,6 +27,8 @@ Copy `.env.example` to `.env` and fill in:
 - `PLAID_ENV`: `sandbox` for fake banks, `production` for real ones
 - at least one model key: `GEMINI_API_KEY` (free tier, <https://aistudio.google.com/apikey>),
   `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `DEEPSEEK_API_KEY`
+- optional: the `SMTP_…` settings, to send email alerts (without them, alerts are only
+  listed in Settings). `.env.example` explains each one.
 
 Every key you fill in adds that provider's models to the picker in the chat.
 
